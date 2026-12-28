@@ -18,13 +18,10 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-public class IOSBuildPrep : IPreprocessBuildWithReport
+public class IOSBuildPrep
 {
-    public int callbackOrder => -1000;
-
-    public void OnPreprocessBuild(BuildReport report)
+    public static void RunPrep()
     {
-        if (report.summary.platform != BuildTarget.iOS) return;
         AssignVietnameseFontFallback();
         BuildAddressables();
     }

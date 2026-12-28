@@ -75,6 +75,7 @@ jobs:
           buildName: ${{ env.BUILD_NAME }}
           buildsPath: build
           versioning: None
+          buildMethod: IOSBuild.Build
 
       - name: Save Unity Library cache (always)
         if: always()
