@@ -76,12 +76,12 @@ jobs:
           buildsPath: build
           versioning: None
 
-      - name: Save Unity Library cache (success only)
-        if: success()
+      - name: Save Unity Library cache (always)
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: Library
-          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ github.run_id }}
 
       - name: Verify Xcode project
         run: |

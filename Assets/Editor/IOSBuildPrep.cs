@@ -120,6 +120,7 @@ public class IOSBuildPrep : IPreprocessBuildWithReport
                 foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     if (file.EndsWith(".meta")) continue;
+                    if (file.EndsWith(".mp4")) continue; // Linux editor cannot import H264 VideoClip
                     var assetPath = file.Replace('\\', '/');
                     var guid = AssetDatabase.AssetPathToGUID(assetPath);
                     if (string.IsNullOrEmpty(guid)) continue;
