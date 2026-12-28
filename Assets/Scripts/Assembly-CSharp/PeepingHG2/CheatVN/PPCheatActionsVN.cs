@@ -10,8 +10,8 @@ using PeepingHG2.Model;
 using PeepingHG2.SaveSystem;
 using UnityEngine;
 
-namespace PeepingHG2.CheatVN;
-
+namespace PeepingHG2.CheatVN
+{
 public static class PPCheatActionsVN
 {
     private static PPMainApplication App => Singleton<PPMainApplication>.Instance;

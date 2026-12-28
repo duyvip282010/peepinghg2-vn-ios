@@ -12,8 +12,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace PeepingHG2.CheatVN;
-
+namespace PeepingHG2.CheatVN
+{
 public class PPCheatMenuVN : MonoBehaviour
 {
     private static PPCheatMenuVN _instance;
