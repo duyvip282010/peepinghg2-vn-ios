@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo007-WhiteBackGroundBloom(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 0ac3b4d869cdcce4fb4173794f3d1f86, type: 2}
+  - {fileID: 11400000, guid: 800bcefceecd5f04c8a025bec28b90af, type: 2}
+  - {fileID: 11400000, guid: 3e61e542ad191ec4fa0f2b8ea45b7ddf, type: 2}
+  - {fileID: 11400000, guid: b79a7e739dcff714d87cd4471b780af5, type: 2}
+  - {fileID: 11400000, guid: 76f3cea4ab1ade749b5b58cbf4cfe87b, type: 2}

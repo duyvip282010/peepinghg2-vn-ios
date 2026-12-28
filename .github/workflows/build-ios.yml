@@ -1,0 +1,174 @@
+# PeepingHG2 VN iOS — unsigned IPA (TrollStore, iPhone 7 Plus iOS 15)
+# REPO PRIVATE — contains original game assets. Never make public.
+# Large assets (Assets/AssetBundles + StreamingAssets banks, ~2.8GB) are NOT
+# in git: they ship as split tar parts on the "assets-v1" release and are
+# reassembled here. Git carries code/settings/small assets only.
+# Secrets: UNITY_LICENSE (ulf contents), UNITY_EMAIL, UNITY_PASSWORD.
+name: Build iOS IPA (unsigned, TrollStore)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 6000.2.7f2
+  BUILD_NAME: PeepingHG2VN
+
+jobs:
+  export-xcode:
+    name: Export Xcode project (Unity, Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space + swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+          (sudo fallocate -l 10G /swapfile2 && sudo chmod 600 /swapfile2 \
+            && sudo mkswap /swapfile2 && sudo swapon /swapfile2) \
+            || echo "::warning::no extra swap"
+          free -h
+
+      - name: Download large assets (release assets-v1, split tar)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/assets
+          gh release download assets-v1 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'assets.tar.part-*' --dir /tmp/assets
+          ls -lh /tmp/assets
+          cat /tmp/assets/assets.tar.part-* | tar -xf - -C .
+          rm -rf /tmp/assets
+          du -sh Assets/AssetBundles Assets/StreamingAssets
+          df -h /
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-iOS-${{ env.UNITY_VERSION }}-
+
+      - name: Build iOS (export Xcode project)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: iOS
+          buildName: ${{ env.BUILD_NAME }}
+          buildsPath: build
+          versioning: None
+
+      - name: Save Unity Library cache (success only)
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
+
+      - name: Verify Xcode project
+        run: |
+          find build -maxdepth 4 -name "*.xcodeproj" -print
+          test -n "$(find build -maxdepth 4 -name 'Unity-iPhone.xcodeproj' -print -quit)" \
+            || { echo "::error::no Unity-iPhone.xcodeproj"; ls -R build | head -100; exit 1; }
+          du -sh build; df -h /
+
+      - name: Upload Xcode project (intermediate)
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: build/iOS
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+
+  build-ipa:
+    name: Build unsigned IPA (Xcode, macOS)
+    needs: export-xcode
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Download Xcode project
+        uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+          path: xcode-project
+
+      - name: Select Xcode 16.x
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          for v in 16.4 16.3 16.2 16.1 16.0; do
+            if [ -d "/Applications/Xcode_${v}.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_${v}.app"; break
+            fi
+          done
+          xcodebuild -version; df -h /
+
+      - name: xcodebuild (unsigned, arm64, min iOS 15.0)
+        run: |
+          set -o pipefail
+          PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
+          if [ -z "$PROJ" ]; then echo "::error::no xcodeproj"; find xcode-project -maxdepth 3 | head -50; exit 1; fi
+          PROJ_DIR="$(dirname "$PROJ")"
+          if [ -f "$PROJ_DIR/Podfile" ]; then (cd "$PROJ_DIR" && pod install); fi
+          if [ -d "$PROJ_DIR/Unity-iPhone.xcworkspace" ]; then
+            TARGET=(-workspace "$PROJ_DIR/Unity-iPhone.xcworkspace")
+          else
+            TARGET=(-project "$PROJ")
+          fi
+          xcodebuild "${TARGET[@]}" \
+            -scheme Unity-iPhone -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            ENABLE_BITCODE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          APP="$(find DerivedData/Build/Products -maxdepth 2 -name '*.app' -print -quit)"
+          if [ -z "$APP" ]; then echo "::error::no .app"; exit 1; fi
+          rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
+          mkdir -p Payload && cp -R "$APP" Payload/
+          IPA="${BUILD_NAME}-unsigned.ipa"
+          zip -0 -qry "$IPA" Payload
+          ls -lh "$IPA"
+          BIN="Payload/$(basename "$APP")/$(basename "$APP" .app)"
+          file "$BIN" || true
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' \
+            "Payload/$(basename "$APP")/Info.plist" || true
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeepingHG2VN-unsigned-ipa
+          path: PeepingHG2VN-unsigned.ipa
+          retention-days: 14
+          compression-level: 1
+          if-no-files-found: error
+
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore

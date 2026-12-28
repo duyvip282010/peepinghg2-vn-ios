@@ -1,0 +1,18 @@
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+*.csproj
+*.sln
+.DS_Store
+# Large assets ship via release assets-v1 split tar (see workflow)
+Assets/AssetBundles/
+Assets/StreamingAssets/
+AuxiliaryFiles/
+assetripper-export.log
+Tools/FMODStub/bin/
+Tools/FMODStub/obj/
+build/

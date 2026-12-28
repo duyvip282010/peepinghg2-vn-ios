@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo015-DarkConcert001(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: b4404cbd220cdb543a2bfbf137584e81, type: 2}
+  - {fileID: 11400000, guid: 5661aa6802a84ee4c9a7a25d249957a6, type: 2}
+  - {fileID: 11400000, guid: fa5c13b5646b047449f1f89256c7d451, type: 2}
+  - {fileID: 11400000, guid: af3aca32e7e6ad643828ade9de6aeb34, type: 2}
+  - {fileID: 11400000, guid: af26bc8926007484587812add11e60c6, type: 2}
+  - {fileID: 11400000, guid: 9842291de3e96124e8813f6263ab9885, type: 2}
+  - {fileID: 11400000, guid: 4e78219f77b917e418f09f8d7a07632e, type: 2}

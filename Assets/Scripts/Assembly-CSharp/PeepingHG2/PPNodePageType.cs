@@ -1,0 +1,40 @@
+namespace PeepingHG2
+{
+	public enum PPNodePageType
+	{
+		None = 0,
+		Contract = 1,
+		Elevator = 2,
+		Transition = 3,
+		TutorialComputer = 4,
+		Computer = 5,
+		ForceTo3FElevator = 6,
+		FridgeCalender = 7,
+		Plants = 8,
+		Diagnosis = 9,
+		DigitalLock = 10,
+		Shop = 20,
+		AnnComputer = 21,
+		IoriComputer = 22,
+		RinComputer = 23,
+		ManagerComputer = 25,
+		TingComputer = 26,
+		SkillShop = 27,
+		ButtonShop = 28,
+		IchikaComputer = 29,
+		RinShower = 24,
+		HintBag = 30,
+		RoomComputer = 31,
+		AnnRoomComputer = 32,
+		WaterPump = 50,
+		LaserPointer = 51,
+		WaterCleanse = 52,
+		TouchyGame_Iori = 53,
+		TouchyGame_Rin = 54,
+		TouchyGame_Himari = 55,
+		ScaleButtonGame = 56,
+		PerpetualMotionMachine = 57,
+		BuildingSurveillance = 58,
+		Block = 100
+	}
+}

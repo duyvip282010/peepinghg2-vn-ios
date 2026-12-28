@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 508113551, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonAdditionalLightStyleVolume
+  m_EditorClassIdentifier:
+  active: 1
+  additionalLightInjectIntoMainLightColor_Strength:
+    m_OverrideState: 1
+    m_Value: 1
+  additionalLightInjectIntoMainLightDirection_Strength:
+    m_OverrideState: 1
+    m_Value: 1
+  additionalLightInjectIntoMainLightColor_Desaturate:
+    m_OverrideState: 1
+    m_Value: 0
+  additionalLightInjectIntoMainLightColor_AllowCloseLightOverBright:
+    m_OverrideState: 1
+    m_Value: 1

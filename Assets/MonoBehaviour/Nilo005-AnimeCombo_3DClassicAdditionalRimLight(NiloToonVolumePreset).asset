@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo005-AnimeCombo_3DClassicAdditionalRimLight(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 5b674dc97ffc0cf4db7ccc02f6f1d469, type: 2}
+  - {fileID: 11400000, guid: 9cc49d30e96353a4cb4719f223d1b56b, type: 2}
+  - {fileID: 11400000, guid: 6f2ff9c766cad53449a0e0d2b4993424, type: 2}
+  - {fileID: 11400000, guid: f40daf0dde0acdc499df5c56f746e1b6, type: 2}
+  - {fileID: 11400000, guid: 573bb78dcbe876744a06417ff6a64e25, type: 2}
+  - {fileID: 11400000, guid: 1a6ae2e3292241f4889b5ab1bb6552e3, type: 2}
+  - {fileID: 11400000, guid: 1aa205720475be549b44622329d01349, type: 2}
+  - {fileID: 11400000, guid: 027e1a573ec13bc44a7909892bb62c2f, type: 2}
+  - {fileID: 11400000, guid: 2950e17a39d60a64d898bc3a7155a10a, type: 2}
+  - {fileID: 11400000, guid: 93f155b775b40f041ae9a988f6837c37, type: 2}

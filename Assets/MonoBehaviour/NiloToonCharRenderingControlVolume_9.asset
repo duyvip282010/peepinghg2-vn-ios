@@ -1,0 +1,171 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1146804587, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonCharRenderingControlVolume
+  m_EditorClassIdentifier:
+  active: 1
+  charBaseColorMultiply:
+    m_OverrideState: 0
+    m_Value: 1
+  charBaseColorTintColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  charMulColorIntensity:
+    m_OverrideState: 0
+    m_Value: 1
+  charMulColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  charLerpColorUsage:
+    m_OverrideState: 1
+    m_Value: 0.02
+  charLerpColor:
+    m_OverrideState: 1
+    m_Value: {r: 1, g: 0.70182174, b: 0.4292453, a: 0}
+  charOcclusionUsage:
+    m_OverrideState: 0
+    m_Value: 1
+  charIndirectLightMultiplier:
+    m_OverrideState: 1
+    m_Value: 0
+  charIndirectLightMinColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.15294117, g: 0.21786413, b: 0.5647059, a: 0}
+  charIndirectLightMaxColor:
+    m_OverrideState: 0
+    m_Value: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  mainDirectionalLightIntensityMultiplier:
+    m_OverrideState: 0
+    m_Value: 1
+  mainDirectionalLightIntensityMultiplierColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  addMainLightColor:
+    m_OverrideState: 0
+    m_Value: {r: 0, g: 0, b: 0, a: 1}
+  mainDirectionalLightMaxContribution:
+    m_OverrideState: 0
+    m_Value: 1
+  mainDirectionalLightMaxContributionColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  overrideLightDirectionIntensity:
+    m_OverrideState: 0
+    m_Value: 0
+  overridedLightUpDownAngle:
+    m_OverrideState: 0
+    m_Value: -45
+  overridedLightLRAngle:
+    m_OverrideState: 0
+    m_Value: 0
+  lightColorOverrideStrength:
+    m_OverrideState: 0
+    m_Value: 0
+  overridedLightColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  desaturateLightColor:
+    m_OverrideState: 0
+    m_Value: 0
+  additionalLightIntensityMultiplier:
+    m_OverrideState: 0
+    m_Value: 1
+  additionalLightIntensityMultiplierColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  additionalLightIntensityMultiplierForFaceArea:
+    m_OverrideState: 0
+    m_Value: 0
+  additionalLightIntensityMultiplierColorForFaceArea:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  additionalLightIntensityMultiplierForOutlineArea:
+    m_OverrideState: 0
+    m_Value: 1
+  additionalLightIntensityMultiplierColorForOutlineArea:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  additionalLightApplyRimMask:
+    m_OverrideState: 0
+    m_Value: 0
+  additionalLightRimMaskPower:
+    m_OverrideState: 0
+    m_Value: 1
+  additionalLightRimMaskSoftness:
+    m_OverrideState: 0
+    m_Value: 1
+  additionalLightMaxContribution:
+    m_OverrideState: 0
+    m_Value: 1
+  additionalLightMaxContributionColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  specularIntensityMultiplier:
+    m_OverrideState: 0
+    m_Value: 1
+  specularTintColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 0}
+  specularInShadowMinIntensity:
+    m_OverrideState: 0
+    m_Value: 0.25
+  specularReactToLightDirectionChange:
+    m_OverrideState: 0
+    m_Value: 1
+  depthTextureRimLightAndShadowWidthMultiplier:
+    m_OverrideState: 1
+    m_Value: 1
+  charRimLightMultiplier:
+    m_OverrideState: 1
+    m_Value: 4
+  charRimLightTintColor:
+    m_OverrideState: 1
+    m_Value: {r: 1, g: 0.7740074, b: 0.495283, a: 0}
+  charRimLightMultiplierForOutlineArea:
+    m_OverrideState: 1
+    m_Value: 0
+  charRimLightTintColorForOutlineArea:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 0}
+  depthTexRimLightDepthDiffThresholdOffset:
+    m_OverrideState: 1
+    m_Value: 0.5
+  charRimLightCameraDistanceFadeoutStartDistance:
+    m_OverrideState: 0
+    m_Value: 50
+  charRimLightCameraDistanceFadeoutEndDistance:
+    m_OverrideState: 0
+    m_Value: 100
+  characterOverallShadowStrength:
+    m_OverrideState: 0
+    m_Value: 1
+  characterOverallShadowTintColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.96, g: 0.85365117, b: 0.77664, a: 0}
+  characterOverallShadowTintColorForSkinFace:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 0}
+  characterOverallShadowTintColorForNonSkinFace:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 0}
+  charOutlineWidthMultiplier:
+    m_OverrideState: 1
+    m_Value: 1
+  charOutlineWidthExtraMultiplierForXR:
+    m_OverrideState: 0
+    m_Value: 0.5
+  charOutlineWidthAutoAdjustToCameraDistanceAndFOV:
+    m_OverrideState: 0
+    m_Value: 1
+  charOutlineMulColor:
+    m_OverrideState: 0
+    m_Value: {r: 0, g: 0, b: 0, a: 1}

@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -290429983, guid: ad08d65794d72842eed24787c8010ed4, type: 3}
+  m_Name: FMODStudioSettings
+  m_EditorClassIdentifier:
+  HasSourceProject: 0
+  HasPlatforms: 0
+  sourceProjectPath:
+  sourceBankPath: FMOD/Desktop
+  sourceBankPathUnformatted:
+  BankRefreshCooldown: 5
+  ShowBankRefreshWindow: 0
+  AutomaticEventLoading: 1
+  BankLoadType: 0
+  AutomaticSampleLoading: 0
+  EncryptionKey:
+  ImportType: 0
+  TargetAssetPath: FMODBanks
+  TargetBankFolder:
+  EventLinkage: 0
+  SerializeGUIDsOnly: 0
+  LoggingLevel: 2
+  SpeakerModeSettings: []
+  SampleRateSettings: []
+  LiveUpdateSettings: []
+  OverlaySettings: []
+  BankDirectorySettings: []
+  VirtualChannelSettings: []
+  RealChannelSettings: []
+  Plugins: []
+  MasterBanks:
+  - Master
+  Banks:
+  - BGM
+  - SFX
+  - Voice_ja
+  BanksToLoad: []
+  LiveUpdatePort: 9264
+  EnableMemoryTracking: 0
+  AndroidUseOBB: 0
+  AndroidPatchBuild: 0
+  MeterChannelOrdering: 0
+  StopEventsOutsideMaxDistance: 0
+  BoltUnitOptionsBuildPending: 0
+  EnableErrorCallback: 0
+  SharedLibraryUpdateStage: 0
+  SharedLibraryTimeSinceStart: 0
+  CurrentVersion: 131857
+  HideSetupWizard: 1
+  LastEventReferenceScanVersion: 131857
+  Platforms:
+  - {fileID: 11400000, guid: 14769275278f7064c9d0399eec4b8d06, type: 2}
+  - {fileID: 11400000, guid: f2c51f9aa19f3134e8c4b92ce14ffc50, type: 2}
+  - {fileID: 11400000, guid: d2d947fdf18da684887970731f8997e4, type: 2}
+  - {fileID: 11400000, guid: 4e568f3ff16a7344c8b264462108e363, type: 2}
+  - {fileID: 11400000, guid: 74bf58acfa07bc24998938072170b708, type: 2}
+  - {fileID: 11400000, guid: 68a84b9cc02688c438a28f9aadd9c177, type: 2}
+  - {fileID: 11400000, guid: ec7087b0770b96341bcaf14d7ac4f7e4, type: 2}
+  - {fileID: 11400000, guid: 7cd1d8bd1a59d35439122ed29dd2ffdc, type: 2}
+  - {fileID: 11400000, guid: fabc6d71569709f4aa5136df3cbf6166, type: 2}
+  - {fileID: 11400000, guid: a741f948709c8bc438f86bfe0711419c, type: 2}
+  - {fileID: 11400000, guid: 1475b7f547dcb994f9f6b554ee7d55b2, type: 2}
+  - {fileID: 11400000, guid: 6f95a4c8c7e400743ad2e72f7defc41c, type: 2}

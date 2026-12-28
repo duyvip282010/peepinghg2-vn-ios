@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo020-Concert001(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: f9bbba0ea50e2ba4b8e1c189739b8c75, type: 2}
+  - {fileID: 11400000, guid: d5a0f43f22b1be04fbd30ffae9c629d4, type: 2}
+  - {fileID: 11400000, guid: c6e5b925c05ee7a42af4a039973236b0, type: 2}
+  - {fileID: 11400000, guid: d73fb87232d6f4c488ab344bd0aea8ad, type: 2}
+  - {fileID: 11400000, guid: 6922ef6e44bd56145898b90ea78dcff3, type: 2}
+  - {fileID: 11400000, guid: 8953d393dbddf8f4aa5d0848b1f3b4f1, type: 2}
+  - {fileID: 11400000, guid: 506a1c98476e0814eb27d59a96a1fa51, type: 2}
+  - {fileID: 11400000, guid: bf26ffff268d4c04f844633b90b43413, type: 2}
+  - {fileID: 11400000, guid: da3be45298199a84e9643df04a075948, type: 2}
+  - {fileID: 11400000, guid: 44600c1a19c36bf4f9960055cc972190, type: 2}
+  - {fileID: 11400000, guid: dd64b684f03b6544e8128956cbc4564e, type: 2}
+  - {fileID: 11400000, guid: e8ee7b5dfe57da346bd8fa9f2038989f, type: 2}

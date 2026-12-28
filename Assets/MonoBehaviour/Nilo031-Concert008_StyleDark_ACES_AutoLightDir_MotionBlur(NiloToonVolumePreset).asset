@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo031-Concert008_StyleDark_ACES_AutoLightDir_MotionBlur(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 91a67b2a7786a3a43972d669f4c6dce5, type: 2}
+  - {fileID: 11400000, guid: d6c6c5d6ba511b144ab36c1ab7df663a, type: 2}
+  - {fileID: 11400000, guid: 2cb6516d87fc7ad40aa41f80d529092c, type: 2}
+  - {fileID: 11400000, guid: 14d363714ac252d4887bacbfe0b9e1c8, type: 2}
+  - {fileID: 11400000, guid: 96f5811b39d00d64ba47fd31a269a9b9, type: 2}
+  - {fileID: 11400000, guid: 52530c4137d49154883c9aeb2533aca1, type: 2}
+  - {fileID: 11400000, guid: c29565d47caeaf944b7890236dbdb95d, type: 2}
+  - {fileID: 11400000, guid: 486947fd917795e4999858606d56718b, type: 2}
+  - {fileID: 11400000, guid: 7f389e4072384584b85ea66c82ff66fa, type: 2}
+  - {fileID: 11400000, guid: 3fcb9c9c9117dad4d83199aca6058847, type: 2}
+  - {fileID: 11400000, guid: adc2397ebf8d95944b76cab1a1cce5b0, type: 2}
+  - {fileID: 11400000, guid: 5f6c42275492a024a84f0ebfce918fd8, type: 2}
+  - {fileID: 11400000, guid: 36bd553eb1a786f42b87682be2f49d2d, type: 2}
+  - {fileID: 11400000, guid: 5bb8d8e4f4983dd4cb28142888eb4d90, type: 2}
+  - {fileID: 11400000, guid: 0f1063b214d565b44af3ee3bda823b24, type: 2}

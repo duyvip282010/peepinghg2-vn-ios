@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo014-Sunny CityWithShadow(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 47fb12296f373fc4b8f1ae3ca26e1fcd, type: 2}
+  - {fileID: 11400000, guid: b44897cae856a4f4cb9ed30a5f8bea2c, type: 2}
+  - {fileID: 11400000, guid: 67e63026ed2e5ed47bb60620dfe3f314, type: 2}
+  - {fileID: 11400000, guid: b748b4a610317ad4c8a4dbed5782e16b, type: 2}
+  - {fileID: 11400000, guid: a6828dab0df6c134cb389eb8504c2430, type: 2}
+  - {fileID: 11400000, guid: b966043dfa48a4e449cec9627c140cff, type: 2}
+  - {fileID: 11400000, guid: 69c853442b05710499077dd2e232f0f1, type: 2}
+  - {fileID: 11400000, guid: 484ec3f9753b23c43a60c9cfa5e9df81, type: 2}
+  - {fileID: 11400000, guid: c7ad8b802ac4d8f4ca9de0cae34660d1, type: 2}
+  - {fileID: 11400000, guid: 2e1537a74bcedb140be9803caf657cd3, type: 2}
+  - {fileID: 11400000, guid: 74bdab06ac355c34d8fa85d4b97927e2, type: 2}
+  - {fileID: 11400000, guid: 3750ca02c4c503542a27fa107ce709f7, type: 2}
+  - {fileID: 11400000, guid: 6d2c7941f1641d54eade85f16907b46e, type: 2}
+  - {fileID: 11400000, guid: 75f4329cf8fa1514297734f79aba1c6b, type: 2}

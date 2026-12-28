@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo025-DarkBlueBGHighSaturate(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 954f969b0a76904419ce6215b237eb2a, type: 2}
+  - {fileID: 11400000, guid: edebd43265f10c04c953957aba44dc8b, type: 2}
+  - {fileID: 11400000, guid: fd857b7896b909147a25304a4c6419d4, type: 2}
+  - {fileID: 11400000, guid: 44e1fe51c2c4efd44bb9fbc17bebaf8a, type: 2}

@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 323f4d6be2946eccbc5cb5bf63e46ba0, type: 3}
+  m_Name: OutlineMaskFeature
+  m_EditorClassIdentifier:
+  m_Active: 1
+  m_MaskShader: {fileID: 4800000, guid: 1a5f8797576fafa46aaa5c27fff63fb8, type: 3}
+  m_ExtractShader: {fileID: 4800000, guid: 9e90c3713b3506b48b49391d0410a639, type: 3}
+  m_CompositeShader: {fileID: 4800000, guid: eb814fbccecc90d499e8507c8aa8ff20, type: 3}
+  m_BlurShader: {fileID: 4800000, guid: 3d05f48c2d9004e49a76c18a41028e81, type: 3}
+  m_OutlineMaterial: {fileID: 2100000, guid: e55d9a4e2eb061c479933c43014a4eb7, type: 2}
+  m_FallbackColor: {r: 0.97, g: 0.86, b: 0.23, a: 1}

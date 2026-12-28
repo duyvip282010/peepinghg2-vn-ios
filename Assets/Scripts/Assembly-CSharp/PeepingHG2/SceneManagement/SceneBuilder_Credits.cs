@@ -1,0 +1,72 @@
+using System;
+using Cysharp.Threading.Tasks;
+using LuXuan.Audio;
+using LuXuan.SceneManagement;
+using PeepingHG2.View;
+using VContainer;
+
+namespace PeepingHG2.SceneManagement
+{
+	public class SceneBuilder_Credits : ISceneBuilder
+	{
+		private readonly SceneBuilderRepository _sceneBuilderContainer;
+
+		private readonly ISceneCompositionRootLocator _sceneCompositionRootLocator;
+
+		private readonly ISceneService _sceneService;
+
+		private readonly ILAudioBankManager _audioBankManager;
+
+		public bool IsLoadAndBuilding { get; private set; }
+
+		public event Action<string> BeforeLoadAndBuild;
+
+		public event Action<string> OnLoadAndBuild;
+
+		public event Action<string> AfterLoadAndBuild;
+
+		public SceneBuilder_Credits(SceneBuilderRepository sceneBuilderContainer, ISceneCompositionRootLocator sceneCompositionRootLocator, IObjectResolver rootObjectResolver)
+		{
+			_sceneBuilderContainer = sceneBuilderContainer;
+			_sceneCompositionRootLocator = sceneCompositionRootLocator;
+			_sceneService = rootObjectResolver.Resolve<ISceneService>();
+			_audioBankManager = rootObjectResolver.Resolve<ILAudioBankManager>();
+		}
+
+		public async UniTask BuildAsync(string sceneName)
+		{
+			await _audioBankManager.SwitchBankAsync(_sceneService.GetSceneAudioBanks(sceneName));
+			if (PPCreditsRollView.Instance != null)
+			{
+				PPCreditsRollView.Instance.Initialize(this, _sceneService);
+			}
+			else
+			{
+				PPLog.Error("[SceneBuilder_Credits] 場景裡找不到 PPCreditsRollView");
+			}
+		}
+
+		public async UniTask LoadAndBuildAsync(string sceneName, bool playLeaveTransition = true, bool playEnterTransition = true, Action<string> beforeCallback = null, Action<string> onCallback = null, Action<string> afterCallback = null)
+		{
+			beforeCallback?.Invoke(sceneName);
+			BeforeLoadAndBuild?.Invoke(sceneName);
+			IsLoadAndBuilding = true;
+			if (playLeaveTransition)
+			{
+				await _sceneService.PlayTransitionAsync_LeaveScene();
+			}
+			await _sceneService.LoadSceneAsync_Single(sceneName);
+			await UniTask.Yield();
+			await _sceneBuilderContainer.BuildSceneAsync(_sceneService.GetSceneType(sceneName), sceneName);
+			onCallback?.Invoke(sceneName);
+			OnLoadAndBuild?.Invoke(sceneName);
+			if (playEnterTransition)
+			{
+				await _sceneService.PlayTransitionAsync_EnterScene();
+			}
+			IsLoadAndBuilding = false;
+			afterCallback?.Invoke(sceneName);
+			AfterLoadAndBuild?.Invoke(sceneName);
+		}
+	}
+}

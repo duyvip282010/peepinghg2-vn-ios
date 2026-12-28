@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo035-ConcertDarkShadowHighContrast
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 7d3b0091a1de4894d9a03728d92daae8, type: 2}
+  - {fileID: 11400000, guid: 6609c1ecbb9943a438301037ecd28900, type: 2}
+  - {fileID: 11400000, guid: 4591d9b0aa93a0c4e839449935527a7a, type: 2}
+  - {fileID: 11400000, guid: 95e7e68ab07683c488fc55363d294ef4, type: 2}
+  - {fileID: 11400000, guid: 40466675d1695124ba81bc1a7234e8a7, type: 2}
+  - {fileID: 11400000, guid: 6ffa3053341f67345b0ba155281f211f, type: 2}
+  - {fileID: 11400000, guid: c5fd1a2cc7447e249adc31921d49919f, type: 2}
+  - {fileID: 11400000, guid: 90c9f551216d9f84fa122e99fa0205d5, type: 2}
+  - {fileID: 11400000, guid: 008a7e8c1e7b5ec44a655e0d67cbde86, type: 2}
+  - {fileID: 11400000, guid: ae852f0220c121347aab373dd0365a2f, type: 2}
+  - {fileID: 11400000, guid: 10c6044e3ccf530419daa0bf9928e68d, type: 2}
+  - {fileID: 11400000, guid: 29b41714cc5721444aedefbb751cd4b1, type: 2}

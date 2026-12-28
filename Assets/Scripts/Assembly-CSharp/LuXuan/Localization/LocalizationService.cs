@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using LuXuan.AssetManagement;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
+
+namespace LuXuan.Localization
+{
+	public sealed class LocalizationService : ILocalizationService, IDisposable
+	{
+		private readonly IAssetService _assetService;
+
+		private const string TextMetaCollectionAssetLabel = "LocalizedTextMetaCollections";
+
+		private readonly IList<LocalizedTextMetaCollection> _primitiveLocalizedTextMetaCollections;
+
+		private readonly Dictionary<string, LocalizedTextMetaCollection> _localizedTextMetaCollections = new Dictionary<string, LocalizedTextMetaCollection>();
+
+		private readonly Dictionary<string, TMP_FontAsset> _currentLoadedFonts = new Dictionary<string, TMP_FontAsset>();
+
+		private readonly Dictionary<string, Material> _currentLoadedMaterials = new Dictionary<string, Material>();
+
+		private const string AssetPath_Font = "Fonts";
+
+		private const string AssetPath_Material = "Materials";
+
+		public CultureInfo CurrentCultureInfo { get; private set; }
+
+		public event Action<CultureInfo> OnLocaleChanged;
+
+		public LocalizationService(IAssetService assetService)
+		{
+			_assetService = assetService;
+			CurrentCultureInfo = LocalizationSettings.SelectedLocale.Identifier.CultureInfo;
+			_primitiveLocalizedTextMetaCollections = LoadLocalizedTextMetaCollections();
+			SwitchLoadedStringAssets(CurrentCultureInfo);
+			LocalizationSettings.SelectedLocaleChanged += SelectedLocaleChanged;
+		}
+
+		private IList<LocalizedTextMetaCollection> LoadLocalizedTextMetaCollections()
+		{
+			string[] assetKeys = new string[1] { "LocalizedTextMetaCollections" };
+			return _assetService.LoadAssetsSync(assetKeys, (LocalizedTextMetaCollection loadedLTMC) =>
+			{
+				if (_localizedTextMetaCollections.ContainsKey(loadedLTMC.Key))
+				{
+					throw new Exception("[LocalizationService.LoadLocalizedTextMetaCollections] 已經有相同的 LocalizedTextMetaCollection Key：" + loadedLTMC.Key + "，請檢查是否有重複的 Key！");
+				}
+				_localizedTextMetaCollections[loadedLTMC.Key] = loadedLTMC;
+			});
+		}
+
+		public void Dispose()
+		{
+			LocalizationSettings.SelectedLocaleChanged -= SelectedLocaleChanged;
+			foreach (TMP_FontAsset value in _currentLoadedFonts.Values)
+			{
+				_assetService.ReleaseAsset(value);
+			}
+			foreach (Material value2 in _currentLoadedMaterials.Values)
+			{
+				_assetService.ReleaseAsset(value2);
+			}
+			_assetService.ReleaseAsset(_primitiveLocalizedTextMetaCollections);
+		}
+
+		private void SelectedLocaleChanged(Locale obj)
+		{
+			CurrentCultureInfo = obj.Identifier.CultureInfo;
+			SwitchLoadedStringAssets(CurrentCultureInfo);
+			OnLocaleChanged?.Invoke(obj.Identifier.CultureInfo);
+		}
+
+		private void SwitchLoadedAssets<T>(HashSet<string> assetKeys, Dictionary<string, T> currentLoadedAssets, Func<string, T> loadAsset)
+		{
+			foreach (KeyValuePair<string, T> item in new Dictionary<string, T>(currentLoadedAssets))
+			{
+				if (!assetKeys.Contains(item.Key))
+				{
+					_assetService.ReleaseAsset(item.Value);
+					currentLoadedAssets.Remove(item.Key);
+				}
+			}
+			foreach (string assetKey in assetKeys)
+			{
+				if (!currentLoadedAssets.ContainsKey(assetKey))
+				{
+					T value = loadAsset(assetKey);
+					currentLoadedAssets[assetKey] = value;
+				}
+			}
+		}
+
+		public string GetLocalizedString(LocalizationKey key, LocalizationArguments arguments = null)
+		{
+			if (arguments == null)
+			{
+				return LocalizationSettings.StringDatabase.GetLocalizedString(key.Table, key.TableEntry, null, FallbackBehavior.UseProjectSettings);
+			}
+			return LocalizationSettings.StringDatabase.GetLocalizedStringAsync(key.Table, key.TableEntry, arguments.GetArguments(), null, FallbackBehavior.UseProjectSettings, arguments.VariableGroup).WaitForCompletion();
+		}
+
+		public LocalizedTextSetting GetLocalizedTextSetting(string key)
+		{
+			if (_localizedTextMetaCollections.TryGetValue(key, out var value))
+			{
+				CultureInfo cultureInfo = LocalizationSettings.SelectedLocale.Identifier.CultureInfo;
+				LocalizedTextMeta localizedTextMeta = value.FindTextSetting(cultureInfo);
+				if (!localizedTextMeta.Equals(default(LocalizedTextMeta)))
+				{
+					TMP_FontAsset font = (string.IsNullOrEmpty(localizedTextMeta.FontAssetKey) ? null : _currentLoadedFonts[localizedTextMeta.FontAssetKey]);
+					Material material = (string.IsNullOrEmpty(localizedTextMeta.MaterialAssetKey) ? null : _currentLoadedMaterials[localizedTextMeta.MaterialAssetKey]);
+					return new LocalizedTextSetting(font, material, localizedTextMeta.FontSizeRatio, localizedTextMeta.CharacterSpacingBias, localizedTextMeta.LineSpacingBias);
+				}
+				return null;
+			}
+			throw new KeyNotFoundException("[LocalizationService.GetLocalizedTextSettings] 找不到 Key 為 " + key + " 的 LocalizedTextMetaCollection。");
+		}
+
+		public LocalizedTextProperty GetLocalizedTextProperty(LocalizationKey key, string textSettingKey, LocalizationArguments stringArguments = null)
+		{
+			return new LocalizedTextProperty(GetLocalizedString(key, stringArguments), GetLocalizedTextSetting(textSettingKey));
+		}
+
+		private void SwitchLoadedStringAssets(CultureInfo cultureInfo)
+		{
+			HashSet<string> hashSet = new HashSet<string>();
+			HashSet<string> hashSet2 = new HashSet<string>();
+			foreach (LocalizedTextMetaCollection value in _localizedTextMetaCollections.Values)
+			{
+				LocalizedTextMeta localizedTextMeta = value.FindTextSetting(cultureInfo);
+				if (!localizedTextMeta.Equals(default(LocalizedTextMeta)))
+				{
+					if (!string.IsNullOrEmpty(localizedTextMeta.FontAssetKey))
+					{
+						hashSet.Add(localizedTextMeta.FontAssetKey);
+					}
+					if (!string.IsNullOrEmpty(localizedTextMeta.MaterialAssetKey))
+					{
+						hashSet2.Add(localizedTextMeta.MaterialAssetKey);
+					}
+				}
+			}
+			SwitchLoadedAssets(hashSet, _currentLoadedFonts, (string key) => _assetService.LoadAssetSync<TMP_FontAsset>("Fonts/" + key + ".asset"));
+			SwitchLoadedAssets(hashSet2, _currentLoadedMaterials, (string key) => _assetService.LoadAssetSync<Material>("Materials/" + key + ".mat"));
+		}
+	}
+}

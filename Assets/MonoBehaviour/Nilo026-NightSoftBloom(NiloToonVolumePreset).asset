@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo026-NightSoftBloom(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 8789107f98fd07749bc2a0723ee943d6, type: 2}
+  - {fileID: 11400000, guid: f63d62f4429b0c04db738f43ef0cf1fd, type: 2}
+  - {fileID: 11400000, guid: 1c4554937d5ebe54ab36f0d80b771672, type: 2}
+  - {fileID: 11400000, guid: eb70e4bd1ec6cfb40baa2515731c60c4, type: 2}
+  - {fileID: 11400000, guid: c434b65574f8f8d428b5e64b068d9bcd, type: 2}
+  - {fileID: 11400000, guid: fb35f7cfc5f36d34caaaff48e0428cb2, type: 2}
+  - {fileID: 11400000, guid: e7252c8fbe0a387498d31ccf2bea2ff2, type: 2}
+  - {fileID: 11400000, guid: 7e52227d23cdabc428cfa4385fce5bea, type: 2}
+  - {fileID: 11400000, guid: 9bf83a36fe7fe774589ebcf244ee3141, type: 2}
+  - {fileID: 11400000, guid: c2f5b85afb77dc24fbe69006dc033ea0, type: 2}
+  - {fileID: 11400000, guid: 1155df5282b2a094a8b3f74f97f5e5d9, type: 2}
+  - {fileID: 11400000, guid: a77c610cb37608744a53310107bdc0e5, type: 2}
+  - {fileID: 11400000, guid: 639e7ee2e78f3194aba0a99384dc630a, type: 2}
+  - {fileID: 11400000, guid: 088e20e324ec4df41813176ef8b4cbf1, type: 2}
+  - {fileID: 11400000, guid: e1d1e8188c46c9c48836223b33f6db17, type: 2}
+  - {fileID: 11400000, guid: ca04ff737f3e62d4e99de27a821b13c5, type: 2}
+  - {fileID: 11400000, guid: 2235031649a4b9944bdad18de2661e74, type: 2}
+  - {fileID: 11400000, guid: a0dda4dfca47fa742938f2cc274ded0b, type: 2}
+  - {fileID: 11400000, guid: a3e024ab5a19dc4478dce052aab3bb56, type: 2}
+  - {fileID: 11400000, guid: 85d9dc056299ef84bb63656afce50259, type: 2}
+  - {fileID: 11400000, guid: 3583621482ef6a14ca67e49a3ba98df3, type: 2}
+  - {fileID: 11400000, guid: d18ecc23de61b7a47b9f83f66705684a, type: 2}
+  - {fileID: 11400000, guid: dbbd9fc5c4c10c348a3ec8603119ea6a, type: 2}
+  - {fileID: 11400000, guid: 2cd41f1302a74734a9d0c8c2433cc655, type: 2}
+  - {fileID: 11400000, guid: 4b8ffdfcf62289842b01e6d694405495, type: 2}

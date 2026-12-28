@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1656878641, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonEnvironmentControlVolume
+  m_EditorClassIdentifier:
+  active: 1
+  GlobalIlluminationTintColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.0009765625, g: 0.0009765625, b: 0.0009765625, a: 1}
+  GlobalIlluminationAddColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.020483544, g: 0.06852937, b: 0.19117974, a: 1}
+  GlobalIlluminationOverrideColor:
+    m_OverrideState: 0
+    m_Value: {r: 0.97234017, g: 0.80889904, b: 0.80263937, a: 0}
+  GlobalAlbedoOverrideColor:
+    m_OverrideState: 1
+    m_Value: {r: 0, g: 0, b: 0, a: 0.105882354}
+  GlobalSurfaceColorResultOverrideColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 0.8254717, b: 0.8254717, a: 0.08627451}
+  GlobalShadowBoaderTintColorOverrideColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 0.37647063, b: 0, a: 1}

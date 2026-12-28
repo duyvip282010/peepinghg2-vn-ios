@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo030-Concert007_StyleBright_AutoLightDir_MotionBlur(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 05623cfb8b9e22e42a063545cec619b9, type: 2}
+  - {fileID: 11400000, guid: 3ba77650317c20643874f62cfd74b028, type: 2}
+  - {fileID: 11400000, guid: 2f41714ee8de7724bac08ec8b2ca8ace, type: 2}
+  - {fileID: 11400000, guid: 92fa32acf681609409a6d0f379fb8443, type: 2}
+  - {fileID: 11400000, guid: 246711f95bb0c0242a2cb8805fda1d53, type: 2}
+  - {fileID: 11400000, guid: 73030127875216149b33e734a9dc5b7a, type: 2}
+  - {fileID: 11400000, guid: c13f9a95c8f7b06489e2a44ba9caacde, type: 2}
+  - {fileID: 11400000, guid: 0c492c84a8a786d4899f3af6b20f4634, type: 2}
+  - {fileID: 11400000, guid: e7887c811d7f92d4b8c892a3081a3d2d, type: 2}
+  - {fileID: 11400000, guid: 84982c8aab9e9c945ab74ef3b6be840c, type: 2}
+  - {fileID: 11400000, guid: 728ea6c4b0c24534c9725ff32e53f31f, type: 2}
+  - {fileID: 11400000, guid: 85c3b2825c456304daad2793244a5734, type: 2}

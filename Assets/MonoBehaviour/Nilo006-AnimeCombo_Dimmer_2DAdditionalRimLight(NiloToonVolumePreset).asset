@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo006-AnimeCombo_Dimmer_2DAdditionalRimLight(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 0cd9e0fd35efff8418f93b844ea90e21, type: 2}
+  - {fileID: 11400000, guid: 7e5844dc40f589847983a6270d6def56, type: 2}
+  - {fileID: 11400000, guid: 0d731b4da5486f346824d61a0be42815, type: 2}
+  - {fileID: 11400000, guid: ac5ecee5e0390994ab17bbd19a9f8cf4, type: 2}
+  - {fileID: 11400000, guid: c1e70f5bb054409428a262ec9c9e6009, type: 2}
+  - {fileID: 11400000, guid: dee548472398d0845b89fddd0599d25c, type: 2}
+  - {fileID: 11400000, guid: e5530ac35e4e99f459e3ee21b269b7cf, type: 2}
+  - {fileID: 11400000, guid: 98772d089061c3944ba45bea7b9d7b17, type: 2}
+  - {fileID: 11400000, guid: b3a79de9455692f4aa256fa2d95e7c12, type: 2}
+  - {fileID: 11400000, guid: 37a3167ab2661ac44be350d8ca2dfbf1, type: 2}

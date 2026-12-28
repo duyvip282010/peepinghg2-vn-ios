@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo024-NiloToonEnviJPStreetScene_Blue(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: f8ea779f72bc522428434bf618494bba, type: 2}
+  - {fileID: 11400000, guid: 53ae52188f73adf489d1b2edf20c6218, type: 2}
+  - {fileID: 11400000, guid: e9333fd058495254fbe9fb90911e0d5a, type: 2}
+  - {fileID: 11400000, guid: 0b60af7773237104e91d9f3409a29dc2, type: 2}
+  - {fileID: 11400000, guid: c98c732ab7847c849a1a6b6e7bcc21f2, type: 2}
+  - {fileID: 11400000, guid: 23fa9b8d9196a4a409dae826a57242f3, type: 2}
+  - {fileID: 11400000, guid: 245cfc09aad9c174fa8fece59e6cc61c, type: 2}
+  - {fileID: 11400000, guid: f0ed9086ce21b224489ce41411270e66, type: 2}
+  - {fileID: 11400000, guid: 125a578d96c19294182384da8ef5eea8, type: 2}
+  - {fileID: 11400000, guid: f61167e1b18264d4f8f3682a700e8a5a, type: 2}
+  - {fileID: 11400000, guid: f5129ee83a041264c925e49fb8bf08a3, type: 2}
+  - {fileID: 11400000, guid: 04f588fa40f081a4a9790c11023385d1, type: 2}
+  - {fileID: 11400000, guid: aceced749be6cd046918ed673fdce575, type: 2}
+  - {fileID: 11400000, guid: cc84513d2c0aec4429fcacd7b2bcb357, type: 2}
+  - {fileID: 11400000, guid: e6b17df3f250f4c44bc609dc9cd6f3a1, type: 2}
+  - {fileID: 11400000, guid: 966d6d77368d8fd498520fec81ddb3e9, type: 2}
+  - {fileID: 11400000, guid: 54b177ef4caca7c4a811cfdd9cb3d9c2, type: 2}

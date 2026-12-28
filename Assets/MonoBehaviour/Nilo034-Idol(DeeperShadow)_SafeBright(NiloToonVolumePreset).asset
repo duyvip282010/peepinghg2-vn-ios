@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo034-Idol(DeeperShadow)_SafeBright(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: bebeba17c3c52474385cc8b1a8bf6f93, type: 2}
+  - {fileID: 11400000, guid: ba140dab4048c3846a2ef87a2a5be04f, type: 2}
+  - {fileID: 11400000, guid: 8035c0f872eaede47b8cdc9d8b8530be, type: 2}
+  - {fileID: 11400000, guid: 4e0147af42904e64c9fdea18e1ed80fb, type: 2}
+  - {fileID: 11400000, guid: be5afce0dc82232408e78a5bf8b66ead, type: 2}
+  - {fileID: 11400000, guid: f9559804d973183409eb182c5e9c9644, type: 2}
+  - {fileID: 11400000, guid: cb1e872d50af27549a8159634aabae6c, type: 2}
+  - {fileID: 11400000, guid: 270267bddcbeb5d43b277d989e40196d, type: 2}
+  - {fileID: 11400000, guid: 660d19fd9984f2540af373824f5e809f, type: 2}
+  - {fileID: 11400000, guid: e6d25a233acfc574285386b4ca17a20a, type: 2}
+  - {fileID: 11400000, guid: c9cb60b3d4554ec4f9997abd826bbebd, type: 2}
+  - {fileID: 11400000, guid: 5a55ebc1cd8825d4bb5b392dcfb30537, type: 2}

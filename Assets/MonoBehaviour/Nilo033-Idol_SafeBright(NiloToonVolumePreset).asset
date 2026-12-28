@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo033-Idol_SafeBright(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 85674ef2bef8bd948823e9faea944cdf, type: 2}
+  - {fileID: 11400000, guid: cd2b284fec38db14ba59b66411691f71, type: 2}
+  - {fileID: 11400000, guid: 78fd87055b1c73a489f74f5351144f2f, type: 2}
+  - {fileID: 11400000, guid: e284ada1a333500408408ff76a984be3, type: 2}
+  - {fileID: 11400000, guid: 559717c43c04f094a97635bc7dbc5da2, type: 2}
+  - {fileID: 11400000, guid: 38cc5c8a29727d243a7fa33cf648e476, type: 2}
+  - {fileID: 11400000, guid: 9e75fea495bb9db449f9ed75933321d6, type: 2}
+  - {fileID: 11400000, guid: 3217a8f00c4891448b33482c7ac9d8a8, type: 2}
+  - {fileID: 11400000, guid: e9c4261eb32274a48ab388cfb5bb2e5d, type: 2}
+  - {fileID: 11400000, guid: 92b7c39f53ac0a448bfe4704bfa9bda1, type: 2}
+  - {fileID: 11400000, guid: b1a9c737a6ec9f347b398cb3c5e897a4, type: 2}
+  - {fileID: 11400000, guid: 2f93cf7927b0f6744acedfdbbac343a7, type: 2}

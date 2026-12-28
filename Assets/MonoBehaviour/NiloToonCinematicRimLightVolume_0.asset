@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 745543129, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonCinematicRimLightVolume
+  m_EditorClassIdentifier:
+  active: 1
+  strengthRimMask2D:
+    m_OverrideState: 1
+    m_Value: 0
+  strengthRimMask3D_ClassicStyle:
+    m_OverrideState: 1
+    m_Value: 0
+  widthRimMask3D_ClassicStyle:
+    m_OverrideState: 0
+    m_Value: 0.3
+  blurRimMask3D_ClassicStyle:
+    m_OverrideState: 0
+    m_Value: 0.02
+  sharpnessRimMask3D_ClassicStyle:
+    m_OverrideState: 0
+    m_Value: 0
+  strengthRimMask3D_DynamicStyle:
+    m_OverrideState: 1
+    m_Value: 0
+  widthRimMask3D_DynamicStyle:
+    m_OverrideState: 0
+    m_Value: 0.5
+  blurRimMask3D_DynamicStyle:
+    m_OverrideState: 0
+    m_Value: 0.5
+  sharpnessRimMask3D_DynamicStyle:
+    m_OverrideState: 0
+    m_Value: 0.375
+  strengthRimMask3D_StableStyle:
+    m_OverrideState: 1
+    m_Value: 1
+  sharpnessRimMask3D_StableStyle:
+    m_OverrideState: 0
+    m_Value: 0.5
+  lightIntensityMultiplier:
+    m_OverrideState: 1
+    m_Value: 1
+  tintBaseMap:
+    m_OverrideState: 0
+    m_Value: 1
+  enableStyleSafeGuard:
+    m_OverrideState: 0
+    m_Value: 1

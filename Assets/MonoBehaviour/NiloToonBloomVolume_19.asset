@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1485613190, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonBloomVolume
+  m_EditorClassIdentifier:
+  active: 1
+  threshold:
+    m_OverrideState: 1
+    m_Value: 0.5
+  intensity:
+    m_OverrideState: 1
+    m_Value: 0.72
+  scatter:
+    m_OverrideState: 1
+    m_Value: 0.7
+  tint:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  clamp:
+    m_OverrideState: 0
+    m_Value: 65472
+  highQualityFiltering:
+    m_OverrideState: 0
+    m_Value: 0
+  downscale:
+    m_OverrideState: 0
+    m_Value: 0
+  maxIterations:
+    m_OverrideState: 0
+    m_Value: 8
+  dirtTexture:
+    m_OverrideState: 0
+    m_Value: {fileID: 0}
+    dimension: 1
+  dirtIntensity:
+    m_OverrideState: 0
+    m_Value: 0
+  characterBaseColorBrightness:
+    m_OverrideState: 1
+    m_Value: 0.76
+  characterBrightness:
+    m_OverrideState: 0
+    m_Value: 1
+  characterPreTonemapBrightness:
+    m_OverrideState: 0
+    m_Value: 1
+  characterAreaBloomEmitMultiplier:
+    m_OverrideState: 1
+    m_Value: 1
+  characterAreaOverridedThreshold:
+    m_OverrideState: 0
+    m_Value: 0.5
+  characterAreaOverridedIntensity:
+    m_OverrideState: 0
+    m_Value: 0.21
+  HueOffset:
+    m_OverrideState: 0
+    m_Value: 0
+  SaturationBoost:
+    m_OverrideState: 0
+    m_Value: 0
+  ValueMultiply:
+    m_OverrideState: 0
+    m_Value: 1
+  ApplyHSVToCharAreaOnly:
+    m_OverrideState: 0
+    m_Value: 0
+  renderTextureOverridedToFixedHeight:
+    m_OverrideState: 1
+    m_Value: 1080

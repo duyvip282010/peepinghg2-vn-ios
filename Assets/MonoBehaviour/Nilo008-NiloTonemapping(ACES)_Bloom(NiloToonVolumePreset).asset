@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo008-NiloTonemapping(ACES)_Bloom(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 9834abef220baec4da78ac61f0a17ac0, type: 2}
+  - {fileID: 11400000, guid: 3a0d85169203c31458ba2dd2073fbdaf, type: 2}
+  - {fileID: 11400000, guid: 44833c0dc416d1b4496bfcd12f0e1b20, type: 2}
+  - {fileID: 11400000, guid: 14dc55362a5173343adaed2bca234221, type: 2}
+  - {fileID: 11400000, guid: bfadf2b2206a8a74799b9f1881492cc2, type: 2}
+  - {fileID: 11400000, guid: 2cbf8d9154f40474f8693040c82a29df, type: 2}
+  - {fileID: 11400000, guid: 3722352ee606d9240966d049b89d7db8, type: 2}
+  - {fileID: 11400000, guid: 87388c3b09c92214cb3afc8c1e40399c, type: 2}
+  - {fileID: 11400000, guid: c49d3417cd751da4e9cb2c64e1142059, type: 2}

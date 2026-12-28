@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1796282529, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
+  m_Name: NiloToonScreenSpaceOutlineControlVolume
+  m_EditorClassIdentifier:
+  active: 0
+  intensity:
+    m_OverrideState: 1
+    m_Value: 1
+  intensityForCharacter:
+    m_OverrideState: 0
+    m_Value: 1
+  intensityForEnvironment:
+    m_OverrideState: 0
+    m_Value: 1
+  widthMultiplier:
+    m_OverrideState: 1
+    m_Value: 0.4
+  widthMultiplierForCharacter:
+    m_OverrideState: 0
+    m_Value: 1
+  widthMultiplierForEnvironment:
+    m_OverrideState: 0
+    m_Value: 1
+  extraWidthMultiplierForXR:
+    m_OverrideState: 0
+    m_Value: 0.2
+  normalsSensitivityOffset:
+    m_OverrideState: 0
+    m_Value: 0
+  normalsSensitivityOffsetForCharacter:
+    m_OverrideState: 0
+    m_Value: 0
+  normalsSensitivityOffsetForEnvironment:
+    m_OverrideState: 0
+    m_Value: 0
+  depthSensitivityOffset:
+    m_OverrideState: 0
+    m_Value: 0
+  depthSensitivityOffsetForCharacter:
+    m_OverrideState: 0
+    m_Value: 0
+  depthSensitivityOffsetForEnvironment:
+    m_OverrideState: 0
+    m_Value: 0
+  depthSensitivityDistanceFadeoutStrength:
+    m_OverrideState: 0
+    m_Value: 1
+  depthSensitivityDistanceFadeoutStrengthForCharacter:
+    m_OverrideState: 0
+    m_Value: 1
+  depthSensitivityDistanceFadeoutStrengthForEnvironment:
+    m_OverrideState: 0
+    m_Value: 1
+  outlineTintColor:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  outlineTintColorForChar:
+    m_OverrideState: 0
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  outlineTintColorForEnvi:
+    m_OverrideState: 0
+    m_Value: {r: 0.12, g: 0.12, b: 0.12, a: 1}

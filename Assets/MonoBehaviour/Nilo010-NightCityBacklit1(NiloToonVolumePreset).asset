@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo010-NightCityBacklit1(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 03d1187af3d81884e8f14c85fcf3fc82, type: 2}
+  - {fileID: 11400000, guid: 340296bf1b1b3aa41a28e85c25a269eb, type: 2}
+  - {fileID: 11400000, guid: 1bba3454bc57813429a6a5f4789f452c, type: 2}
+  - {fileID: 11400000, guid: 33ee567e8bbe01d4c8774a128a42a0de, type: 2}
+  - {fileID: 11400000, guid: cdcaed1d45fb985408984c2bfe2aac71, type: 2}
+  - {fileID: 11400000, guid: 1768f377ba25f6f41b02c44099fe6e02, type: 2}
+  - {fileID: 11400000, guid: 05e1ede5acbe1ba4ba97b11163b883c8, type: 2}
+  - {fileID: 11400000, guid: d3bc34635a1ccc542b897face1bacf4e, type: 2}
+  - {fileID: 11400000, guid: b1ec31ac82ac9354f945f79bebe64892, type: 2}
+  - {fileID: 11400000, guid: fdfba44f9891ac54e9c7ced21fc42353, type: 2}
+  - {fileID: 11400000, guid: a77242defd688fa4d9d32990ddd333de, type: 2}
+  - {fileID: 11400000, guid: b027e39389b8c0140bad4ee3a361161d, type: 2}
+  - {fileID: 11400000, guid: ac6cf041f6d40204eb1d615ba34a8048, type: 2}

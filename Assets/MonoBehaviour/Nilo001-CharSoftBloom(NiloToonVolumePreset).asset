@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 250344640, guid: 57c9a3e5193e26c4b968cc86e528416d, type: 3}
+  m_Name: Nilo001-CharSoftBloom(NiloToonVolumePreset)
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 09ae18f0149f5bd4ab031248b1420d61, type: 2}
+  - {fileID: 11400000, guid: 217170ce4866d78498fbb0cd9e7bae84, type: 2}
+  - {fileID: 11400000, guid: daf1031f10b846d449a5612576a9fc14, type: 2}
+  - {fileID: 11400000, guid: c9ac9f43366a6d4488cf5b5d2d8fee66, type: 2}
+  - {fileID: 11400000, guid: c44c8d287a5e76d42a105228081d5d8a, type: 2}
+  - {fileID: 11400000, guid: 6df563bc6fc970340a0f83d738562052, type: 2}
+  - {fileID: 11400000, guid: 1e474fcc0e9a9ae43802a7ff818980a8, type: 2}
