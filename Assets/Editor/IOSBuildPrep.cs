@@ -83,7 +83,6 @@ public class IOSBuildPrep : IPreprocessBuildWithReport
             AddressableAssetSettingsDefaultObject.Settings = settings;
         }
         settings.BuildRemoteCatalog = false;
-        settings.DisableCatalogUpdateOnStart = true;
 
         // Original AssetReference GUID -> exported asset path (heuristic map).
         var guidLabels = new Dictionary<string, List<string>>();
