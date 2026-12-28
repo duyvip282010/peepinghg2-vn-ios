@@ -3127,9 +3127,9 @@ namespace UnityEditor.AddressableAssets.Settings
             AssetDatabase.Refresh();
         }
 
-        internal AsyncOperationHandle<IResourceLocator> CreatePlayModeInitializationOperation(AddressablesImpl addressables)
+        internal AsyncOperationHandle<IResourceLocator> CreatePlayModeInitializationOperation(object addressables)
         {
-            return addressables.ResourceManager.StartOperation(new FastModeInitializationOperation(addressables, this), default);
+            return default; // FastMode play-mode init removed: runtime DLL internals inaccessible
         }
 
         static Dictionary<string, Action<IEnumerable<AddressableAssetEntry>>> s_CustomAssetEntryCommands = new Dictionary<string, Action<IEnumerable<AddressableAssetEntry>>>();
