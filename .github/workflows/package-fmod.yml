@@ -1,0 +1,87 @@
+name: Package FMOD IPA (macOS only, exported Xcode + platform_ios.mm)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  BUILD_NAME: PeepingHG2VN
+  SRC_RUN: "52430056609"
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exported Xcode artifact from FMOD run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p xcode-project
+          gh run download "$SRC_RUN" --repo "$GITHUB_REPOSITORY" --name xcode-project --dir xcode-project
+          find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj'
+          df -h /
+      - name: Inject platform_ios.mm into Xcode project
+        run: |
+          PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
+          PROJ_DIR="$(dirname "$PROJ")"
+          cp Assets/Plugins/FMOD/platform_ios.mm "$PROJ_DIR/Libraries/platform_ios.mm"
+          python3 - "$PROJ/project.pbxproj" <<'PY'
+          import sys,re
+          p=sys.argv[1]; s=open(p).read()
+          BF='AA11BB22CC33DD44EE55FF66'; FR='AA11BB22CC33DD44EE55FF77'
+          assert 'platform_ios.mm' not in s
+          s=s.replace('/* Begin PBXBuildFile section */',
+            '/* Begin PBXBuildFile section */\n\t\t%s /* platform_ios.mm in Sources */ = {isa = PBXBuildFile; fileRef = %s /* platform_ios.mm */; };'%(BF,FR),1)
+          s=s.replace('/* Begin PBXFileReference section */',
+            '/* Begin PBXFileReference section */\n\t\t%s /* platform_ios.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = platform_ios.mm; path = Libraries/platform_ios.mm; sourceTree = SOURCE_ROOT; };'%FR,1)
+          # insert into Sources phase containing LifeCycleListener
+          idx=s.find('LifeCycleListener.mm in Sources */,')
+          assert idx>0
+          line_end=s.find('\n',idx)
+          s=s[:line_end+1]+'\t\t\t\t%s /* platform_ios.mm in Sources */,\n'%BF+s[line_end+1:]
+          open(p,'w').write(s); print('patched')
+          PY
+          grep -c platform_ios.mm "$PROJ/project.pbxproj"
+      - name: Select Xcode 16.x
+        run: |
+          for v in 16.4 16.3 16.2 16.1 16.0; do
+            if [ -d "/Applications/Xcode_${v}.app" ]; then sudo xcode-select -s "/Applications/Xcode_${v}.app"; break; fi
+          done
+          xcodebuild -version
+      - name: xcodebuild (unsigned, arm64, min iOS 15.0)
+        run: |
+          set -o pipefail
+          PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
+          PROJ_DIR="$(dirname "$PROJ")"
+          if [ -d "$PROJ_DIR/Unity-iPhone.xcworkspace" ]; then TARGET=(-workspace "$PROJ_DIR/Unity-iPhone.xcworkspace"); else TARGET=(-project "$PROJ"); fi
+          xcodebuild "${TARGET[@]}" -scheme Unity-iPhone -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            ENABLE_BITCODE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build 2>&1 | tee xcodebuild.log
+      - name: Package IPA
+        run: |
+          APP="$(find DerivedData/Build/Products -maxdepth 2 -name '*.app' -print -quit)"
+          test -n "$APP" || { echo "::error::no .app"; exit 1; }
+          rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
+          mkdir -p Payload && cp -R "$APP" Payload/
+          IPA="${BUILD_NAME}-unsigned.ipa"
+          zip -0 -qry "$IPA" Payload
+          ls -lh "$IPA"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "Payload/$(basename "$APP")/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Payload/$(basename "$APP")/Info.plist" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeepingHG2VN-fmod-ipa
+          path: PeepingHG2VN-unsigned.ipa
+          retention-days: 14
+          compression-level: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
