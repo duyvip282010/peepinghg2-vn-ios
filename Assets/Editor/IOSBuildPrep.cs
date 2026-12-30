@@ -132,11 +132,38 @@ public class IOSBuildPrep
             }
         }
 
+        // LocalizationSettings: Unity Localization loads it at runtime via
+        // Addressables key "LocalizationSettings". It lives outside
+        // Assets/AssetBundles, so without this entry SelectedLocale stays
+        // null and LocalizationService ctor throws during MainMenu build,
+        // leaving the leave-transition black overlay up forever.
+        var locGroup = settings.FindGroup("LocalizationSettings") ?? settings.CreateGroup(
+            "LocalizationSettings", false, false, false, null,
+            typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
+        var locSchema = locGroup.GetSchema<BundledAssetGroupSchema>();
+        locSchema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+        locSchema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+        foreach (var locPath in Directory.GetFiles("Assets", "LocalizationSettings.asset", SearchOption.AllDirectories))
+        {
+            var lp = locPath.Replace('\\', '/');
+            var lguid = AssetDatabase.AssetPathToGUID(lp);
+            if (string.IsNullOrEmpty(lguid)) continue;
+            var lentry = settings.CreateOrMoveEntry(lguid, locGroup, false, false);
+            lentry.address = "LocalizationSettings";
+            lentry.SetLabel("LocalizationSettings", true, true);
+            entries++;
+            Debug.Log("[IOSBuildPrep] LocalizationSettings entry: " + lp);
+        }
+
         // Scenes (Logo is in build settings; rest via Addressables).
+        // Glob ALL of Assets: Rin_Room_LaserGame lives outside Main/Scenes.
         var sceneGroup = settings.FindGroup("Scenes") ?? settings.CreateGroup(
             "Scenes", false, false, false, null,
             typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
-        foreach (var scenePath in Directory.GetFiles("Assets/Main/Scenes", "*.unity", SearchOption.AllDirectories))
+        var sceneSchema = sceneGroup.GetSchema<BundledAssetGroupSchema>();
+        sceneSchema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+        sceneSchema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+        foreach (var scenePath in Directory.GetFiles("Assets", "*.unity", SearchOption.AllDirectories))
         {
             var p = scenePath.Replace('\\', '/');
             if (p.EndsWith("Logo.unity")) continue;

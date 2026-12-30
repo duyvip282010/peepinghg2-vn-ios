@@ -34,7 +34,7 @@ namespace LuXuan.Localization
 		public LocalizationService(IAssetService assetService)
 		{
 			_assetService = assetService;
-			CurrentCultureInfo = LocalizationSettings.SelectedLocale.Identifier.CultureInfo;
+			CurrentCultureInfo = LocalizationSettings.SelectedLocale?.Identifier.CultureInfo ?? new CultureInfo("en");
 			_primitiveLocalizedTextMetaCollections = LoadLocalizedTextMetaCollections();
 			SwitchLoadedStringAssets(CurrentCultureInfo);
 			LocalizationSettings.SelectedLocaleChanged += SelectedLocaleChanged;

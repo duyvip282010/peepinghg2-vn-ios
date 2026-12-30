@@ -41,14 +41,23 @@ namespace PeepingHG2.CheatVN
             PPCheatMenuVN.EnsureInstance();
         }
 
+        private string _lastError = "";
+        private TextMeshProUGUI _debugText;
+
         private void Awake()
         {
+            Application.logMessageReceived += (cond, stack, type) =>
+            {
+                if (type == LogType.Exception || type == LogType.Error)
+                    _lastError = cond;
+            };
             Cursor.visible = false;
             Cursor.lockState = CursorLockMode.None;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Application.targetFrameRate = 60;
             SceneManager.sceneLoaded += OnSceneLoaded;
             BuildUi();
+            BuildDebugOverlay();
         }
 
         private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -73,6 +82,10 @@ namespace PeepingHG2.CheatVN
             KeyMakingCheckReleased = !_keyMakingHeld && _prevHeld;
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
+            if (_debugText != null)
+                _debugText.text = "[debug] scene: " + SceneManager.GetActiveScene().name
+                    + " t=" + (int)Time.realtimeSinceStartup + "s"
+                    + (string.IsNullOrEmpty(_lastError) ? "" : "\n" + _lastError);
         }
 
         private IEnumerator InjectEscape()
@@ -133,6 +146,28 @@ namespace PeepingHG2.CheatVN
             tmp.color = Color.white;
             tmp.raycastTarget = false;
             return btn;
+        }
+
+        private void BuildDebugOverlay()
+        {
+            var canvas = new GameObject("IOS Debug Canvas").AddComponent<Canvas>();
+            canvas.transform.SetParent(transform, false);
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 32000;
+            var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            var go = new GameObject("DebugText");
+            go.transform.SetParent(canvas.transform, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(16f, -16f);
+            rt.sizeDelta = new Vector2(1500f, 220f);
+            _debugText = go.AddComponent<TextMeshProUGUI>();
+            _debugText.fontSize = 30f;
+            _debugText.color = new Color(1f, 0.85f, 0.3f, 0.95f);
+            _debugText.raycastTarget = false;
         }
 
         private class HoldTrigger : MonoBehaviour,

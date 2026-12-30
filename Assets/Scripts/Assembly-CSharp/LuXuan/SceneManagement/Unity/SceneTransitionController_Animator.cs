@@ -60,6 +60,21 @@ namespace LuXuan.SceneManagement.Unity
 					}
 					await UniTask.Delay(TimeSpan.FromSeconds(_leaveDuration), ignoreTimeScale: false, PlayerLoopTiming.Update, cancellationToken);
 					IsTransitioning = false;
+					// Fail-safe: if scene load/build throws or hangs, the
+					// black overlay must not stay up forever.
+					ForceEnterWatchdog().Forget();
+				}
+			}
+
+			private async UniTaskVoid ForceEnterWatchdog()
+			{
+				await UniTask.Delay(TimeSpan.FromSeconds(25), ignoreTimeScale: true);
+				if (_canvas != null && _canvas.enabled)
+				{
+					UnityEngine.Debug.LogError("[SceneTransition] Watchdog: enter never ran, force-clearing black overlay.");
+					_animator.SetBool(_boolParam, value: false);
+					_canvas.enabled = false;
+					IsTransitioning = false;
 				}
 			}
 
