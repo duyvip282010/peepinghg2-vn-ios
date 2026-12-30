@@ -39,6 +39,8 @@ jobs:
                       /opt/microsoft /usr/share/swift /usr/local/lib/node_modules \
                       /usr/share/miniconda /opt/az /usr/local/aws-cli || true
           sudo docker image prune -af || true
+          sudo rm -rf /usr/share/swift /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft /usr/share/miniconda /usr/local/aws-cli /usr/share/az* /opt/az /usr/local/julia* /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/Python /opt/hostedtoolcache/node || true
+          sudo apt-get clean || true
           df -h /
           (sudo fallocate -l 4G /swapfile2 && sudo chmod 600 /swapfile2 \
             && sudo mkswap /swapfile2 && sudo swapon /swapfile2) \

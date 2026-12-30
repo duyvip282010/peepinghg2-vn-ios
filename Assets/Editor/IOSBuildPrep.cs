@@ -184,6 +184,13 @@ public class IOSBuildPrep
         if (!string.IsNullOrEmpty(result.Error))
             throw new BuildFailedException("[IOSBuildPrep] Addressables build failed: " + result.Error);
         Debug.Log("[IOSBuildPrep] Addressables build OK: " + result.OutputPath);
+        // Player build would rebuild Addressables a second time
+        // (PrepareForPlayerbuild), doubling disk use and killing the
+        // runner with "No space left on device". Content is already built.
+        settings.BuildAddressablesWithPlayerBuild =
+            AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
+        EditorUtility.SetDirty(settings);
+        AssetDatabase.SaveAssets();
     }
 
     private static void AddLabels(AddressableAssetSettings settings,
