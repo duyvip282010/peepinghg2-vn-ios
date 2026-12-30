@@ -122,6 +122,7 @@ public class IOSBuildPrep
                     var guid = AssetDatabase.AssetPathToGUID(assetPath);
                     if (string.IsNullOrEmpty(guid)) continue;
                     var entry = settings.CreateOrMoveEntry(guid, group, false, false);
+                    if (entry == null) continue;
                     var rel = assetPath.Substring(dir.Replace('\\', '/').Length + 1);
                     entry.address = rel.StartsWith("Main/") ? "Assets/" + rel : rel;
                     AddLabels(settings, entry, rel, assetPath);
@@ -149,6 +150,7 @@ public class IOSBuildPrep
             var lguid = AssetDatabase.AssetPathToGUID(lp);
             if (string.IsNullOrEmpty(lguid)) continue;
             var lentry = settings.CreateOrMoveEntry(lguid, locGroup, false, false);
+            if (lentry == null) { Debug.LogWarning("[IOSBuildPrep] LocalizationSettings entry null (dup?): " + lp); continue; }
             lentry.address = "LocalizationSettings";
             lentry.SetLabel("LocalizationSettings", true, true);
             entries++;
@@ -170,6 +172,7 @@ public class IOSBuildPrep
             var guid = AssetDatabase.AssetPathToGUID(p);
             if (string.IsNullOrEmpty(guid)) continue;
             var entry = settings.CreateOrMoveEntry(guid, sceneGroup, false, false);
+            if (entry == null) continue;
             entry.address = "Scenes/" + Path.GetFileName(p);
             entries++;
         }
