@@ -116,6 +116,29 @@ jobs:
           name: xcode-project
           path: xcode-project
 
+      - name: Inject platform_ios.mm into Xcode project
+        run: |
+          PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
+          PROJ_DIR="$(dirname "$PROJ")"
+          if ! grep -q platform_ios.mm "$PROJ/project.pbxproj"; then
+            cp Assets/Plugins/FMOD/platform_ios.mm "$PROJ_DIR/Libraries/platform_ios.mm"
+            python3 - "$PROJ/project.pbxproj" <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p).read()
+          BF='AA11BB22CC33DD44EE55FF66'; FR='AA11BB22CC33DD44EE55FF77'
+          s=s.replace('/* Begin PBXBuildFile section */',
+            '/* Begin PBXBuildFile section */\n\t\t%s /* platform_ios.mm in Sources */ = {isa = PBXBuildFile; fileRef = %s /* platform_ios.mm */; };'%(BF,FR),1)
+          s=s.replace('/* Begin PBXFileReference section */',
+            '/* Begin PBXFileReference section */\n\t\t%s /* platform_ios.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = platform_ios.mm; path = Libraries/platform_ios.mm; sourceTree = SOURCE_ROOT; };'%FR,1)
+          idx=s.find('LifeCycleListener.mm in Sources */,')
+          assert idx>0
+          line_end=s.find('\n',idx)
+          s=s[:line_end+1]+'\t\t\t\t%s /* platform_ios.mm in Sources */,\n'%BF+s[line_end+1:]
+          open(p,'w').write(s); print('patched')
+          PY
+          fi
+          grep -c platform_ios.mm "$PROJ/project.pbxproj"
+
       - name: Select Xcode 16.x
         run: |
           ls -d /Applications/Xcode*.app || true
