@@ -42,7 +42,7 @@ jobs:
           sudo rm -rf /usr/share/swift /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft /usr/share/miniconda /usr/local/aws-cli /usr/share/az* /opt/az /usr/local/julia* /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/Python /opt/hostedtoolcache/node || true
           sudo apt-get clean || true
           df -h /
-          (sudo fallocate -l 4G /swapfile2 && sudo chmod 600 /swapfile2 \
+          (sudo fallocate -l 8G /swapfile2 && sudo chmod 600 /swapfile2 \
             && sudo mkswap /swapfile2 && sudo swapon /swapfile2) \
             || echo "::warning::no extra swap"
           free -h
@@ -64,9 +64,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: Library
-          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: |
-            Library-iOS-${{ env.UNITY_VERSION }}-
+          key: Library-iOS-${{ env.UNITY_VERSION }}-52892809219
 
       - name: Build iOS (export Xcode project)
         uses: game-ci/unity-builder@v4
