@@ -84,7 +84,7 @@ namespace PeepingHG2.CheatVN
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
             if (_debugText != null)
-                _debugText.text = "[debug v4] scene: " + SceneManager.GetActiveScene().name
+                _debugText.text = "[debug v5] scene: " + SceneManager.GetActiveScene().name
                     + " t=" + (int)Time.realtimeSinceStartup + "s"
                     + (string.IsNullOrEmpty(_lastError) ? "" : "\n" + _lastError);
         }

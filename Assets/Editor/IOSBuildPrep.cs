@@ -22,8 +22,87 @@ public class IOSBuildPrep
 {
     public static void RunPrep()
     {
+        FixRenderPipelineGlobalSettings();
         AssignVietnameseFontFallback();
         BuildAddressables();
+    }
+
+    // ---------------- URP ----------------
+    // v4 device: MainMenu black, NullRef in UniversalRenderPipeline ctor.
+    // Root cause: GraphicsSettings.m_RenderPipelineGlobalSettingsMap was {}
+    // (AssetRipper export) and every Unity.RenderPipelines.* DLL had Editor
+    // disabled, so the editor could not load UniversalRP/Renderer2D assets
+    // nor register UniversalRenderPipelineGlobalSettings. At runtime URP
+    // global settings (shader/texture resources) are null -> ctor throws
+    // every frame -> nothing renders except IMGUI overlay.
+    // Fix: Editor enabled on RP+NiloToon DLL metas, map entry in
+    // GraphicsSettings.asset, plus this reflection probe/registration so
+    // the build log proves pipeline + renderer list + global settings.
+    private static void FixRenderPipelineGlobalSettings()
+    {
+        try
+        {
+            var urpType = System.Type.GetType(
+                "UnityEngine.Rendering.Universal.UniversalRenderPipeline, Unity.RenderPipelines.Universal.Runtime");
+            Debug.Log("[IOSBuildPrep][URP] UniversalRenderPipeline type: " +
+                      (urpType != null ? urpType.FullName : "NULL (DLL not loaded in Editor)"));
+            if (urpType == null) return;
+
+            var gsType = typeof(UnityEngine.Rendering.GraphicsSettings);
+            var getM = gsType.GetMethod("GetRenderPipelineGlobalSettingsAsset",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var setM = gsType.GetMethod("SetRenderPipelineGlobalSettingsAsset",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            object current = getM != null
+                ? getM.MakeGenericMethod(urpType).Invoke(null, null) : null;
+            Debug.Log("[IOSBuildPrep][URP] global settings registered: " +
+                      (current != null ? current.ToString() : "NULL"));
+            if (current == null && setM != null)
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
+                    "Assets/MonoBehaviour/UniversalRenderPipelineGlobalSettings.asset");
+                Debug.Log("[IOSBuildPrep][URP] global settings asset load: " +
+                          (asset != null ? asset.GetType().FullName : "NULL"));
+                if (asset != null)
+                {
+                    setM.MakeGenericMethod(urpType).Invoke(null, new object[] { asset });
+                    AssetDatabase.SaveAssets();
+                    current = getM.MakeGenericMethod(urpType).Invoke(null, null);
+                    Debug.Log("[IOSBuildPrep][URP] global settings after register: " +
+                              (current != null ? current.ToString() : "STILL NULL"));
+                }
+            }
+
+            var pipeline = UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline;
+            Debug.Log("[IOSBuildPrep][URP] defaultRenderPipeline: " +
+                      (pipeline != null
+                          ? pipeline.name + " (" + pipeline.GetType().FullName + ")"
+                          : "NULL"));
+            if (pipeline != null)
+            {
+                var listProp = pipeline.GetType().GetProperty("rendererDataList",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Instance);
+                var list = listProp != null
+                    ? listProp.GetValue(pipeline) as System.Collections.IList : null;
+                if (list == null)
+                {
+                    var field = pipeline.GetType().GetField("m_RendererDataList",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    list = field != null ? field.GetValue(pipeline) as System.Collections.IList : null;
+                }
+                Debug.Log("[IOSBuildPrep][URP] rendererDataList count: " +
+                          (list != null ? list.Count.ToString() : "NULL"));
+                if (list != null)
+                    for (int i = 0; i < list.Count; i++)
+                        Debug.Log("[IOSBuildPrep][URP] renderer[" + i + "]: " +
+                                  (list[i] != null ? list[i].ToString() : "NULL"));
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[IOSBuildPrep][URP] probe failed: " + e);
+        }
     }
 
     // ---------------- Font ----------------
