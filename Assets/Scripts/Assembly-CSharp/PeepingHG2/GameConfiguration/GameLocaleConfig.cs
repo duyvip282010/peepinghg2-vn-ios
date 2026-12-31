@@ -35,12 +35,12 @@ namespace PeepingHG2.GameConfiguration
 				{
 					return null;
 				}
-				return LocalizationSettings.SelectedLocale.Identifier.Code;
+				return LocalizationSettings.SelectedLocale?.Identifier.Code ?? "en";
 			}
 
 			public string GetDefaultValue_VoiceLocale()
 			{
-				string text = (LocalizationSettings.HasSettings ? LocalizationSettings.SelectedLocale.Identifier.Code : null);
+				string text = (LocalizationSettings.HasSettings ? LocalizationSettings.SelectedLocale?.Identifier.Code : null);
 				if (!EnabledVoiceLocaleCodes.Contains(text))
 				{
 					return EnabledVoiceLocaleCodes[0];
@@ -128,7 +128,7 @@ namespace PeepingHG2.GameConfiguration
 
 		private void OnSelectedLocaleChanged(Locale locale)
 		{
-			ScriptLocaleIdentifier = locale.Identifier.Code;
+			if (locale != null) ScriptLocaleIdentifier = locale.Identifier.Code;
 		}
 
 		private static bool IsVoiceLocaleEnabled(string localeCode)

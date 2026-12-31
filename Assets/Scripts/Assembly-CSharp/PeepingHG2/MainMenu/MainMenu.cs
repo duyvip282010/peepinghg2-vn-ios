@@ -144,13 +144,13 @@ namespace PeepingHG2.MainMenu
 		protected override void OnDestroy()
 		{
 			base.OnDestroy();
-			_continueGameText_Reactive.Dispose();
-			_newGameText_Reactive.Dispose();
-			_loadGameText_Reactive.Dispose();
-			_gameConfigText_Reactive.Dispose();
-			_galleryText_Reactive.Dispose();
-			_creditsText_Reactive.Dispose();
-			_exitGameText_Reactive.Dispose();
+			_continueGameText_Reactive?.Dispose();
+			_newGameText_Reactive?.Dispose();
+			_loadGameText_Reactive?.Dispose();
+			_gameConfigText_Reactive?.Dispose();
+			_galleryText_Reactive?.Dispose();
+			_creditsText_Reactive?.Dispose();
+			_exitGameText_Reactive?.Dispose();
 			DisposeOpenClose();
 		}
 

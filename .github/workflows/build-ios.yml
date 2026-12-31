@@ -61,7 +61,7 @@ jobs:
           df -h /
 
       - name: Cache Unity Library
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: Library
           key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/Scripts/**', 'Packages/**', 'ProjectSettings/**') }}
@@ -83,12 +83,7 @@ jobs:
           versioning: None
           buildMethod: IOSBuild.Build
 
-      - name: Save Unity Library cache (always)
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: Library
-          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ github.run_id }}
+
 
       - name: Verify Xcode project
         run: |
@@ -105,6 +100,19 @@ jobs:
           retention-days: 1
           compression-level: 1
           if-no-files-found: error
+
+      - name: Free disk before cache save
+        if: always()
+        run: |
+          rm -rf build || true
+          df -h /
+
+      - name: Save Unity Library cache (always)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ github.run_id }}
 
   build-ipa:
     name: Build unsigned IPA (Xcode, macOS)

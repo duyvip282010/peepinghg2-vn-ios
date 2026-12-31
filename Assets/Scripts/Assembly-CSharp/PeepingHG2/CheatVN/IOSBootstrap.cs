@@ -5,6 +5,7 @@
 // PPCheatMenuVN. Cursor hidden, tap-to-move is native via EventSystem.
 // Memory: unload unused assets after every scene load (iPhone 7 Plus 3GB).
 using System.Collections;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -49,7 +50,7 @@ namespace PeepingHG2.CheatVN
             Application.logMessageReceived += (cond, stack, type) =>
             {
                 if (type == LogType.Exception || type == LogType.Error)
-                    _lastError = cond;
+                    _lastError = cond + "\n" + string.Join("\n", (stack ?? "").Split('\n').Take(6));
             };
             Cursor.visible = false;
             Cursor.lockState = CursorLockMode.None;
@@ -83,7 +84,7 @@ namespace PeepingHG2.CheatVN
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
             if (_debugText != null)
-                _debugText.text = "[debug] scene: " + SceneManager.GetActiveScene().name
+                _debugText.text = "[debug v4] scene: " + SceneManager.GetActiveScene().name
                     + " t=" + (int)Time.realtimeSinceStartup + "s"
                     + (string.IsNullOrEmpty(_lastError) ? "" : "\n" + _lastError);
         }
@@ -163,7 +164,7 @@ namespace PeepingHG2.CheatVN
             rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
             rt.anchoredPosition = new Vector2(16f, -16f);
-            rt.sizeDelta = new Vector2(1500f, 220f);
+            rt.sizeDelta = new Vector2(1800f, 420f);
             _debugText = go.AddComponent<TextMeshProUGUI>();
             _debugText.fontSize = 30f;
             _debugText.color = new Color(1f, 0.85f, 0.3f, 0.95f);

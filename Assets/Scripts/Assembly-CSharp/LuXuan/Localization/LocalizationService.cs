@@ -34,6 +34,17 @@ namespace LuXuan.Localization
 		public LocalizationService(IAssetService assetService)
 		{
 			_assetService = assetService;
+			// VN lives in the en slot: force-select en if startup selectors
+			// left SelectedLocale null (async settings load on iOS).
+			try
+			{
+				if (LocalizationSettings.SelectedLocale == null)
+				{
+					var en = LocalizationSettings.AvailableLocales?.GetLocale("en");
+					if (en != null) LocalizationSettings.SelectedLocale = en;
+				}
+			}
+			catch (Exception e) { Debug.LogWarning("[LocalizationService] force en failed: " + e.Message); }
 			CurrentCultureInfo = LocalizationSettings.SelectedLocale?.Identifier.CultureInfo ?? new CultureInfo("en");
 			_primitiveLocalizedTextMetaCollections = LoadLocalizedTextMetaCollections();
 			SwitchLoadedStringAssets(CurrentCultureInfo);
@@ -69,6 +80,7 @@ namespace LuXuan.Localization
 
 		private void SelectedLocaleChanged(Locale obj)
 		{
+			if (obj == null) return;
 			CurrentCultureInfo = obj.Identifier.CultureInfo;
 			SwitchLoadedStringAssets(CurrentCultureInfo);
 			OnLocaleChanged?.Invoke(obj.Identifier.CultureInfo);
@@ -96,6 +108,12 @@ namespace LuXuan.Localization
 
 		public string GetLocalizedString(LocalizationKey key, LocalizationArguments arguments = null)
 		{
+			try { return GetLocalizedStringInternal(key, arguments); }
+			catch (Exception e) { Debug.LogWarning("[LocalizationService] GetLocalizedString failed: " + e.Message); return key.TableEntry; }
+		}
+
+		private string GetLocalizedStringInternal(LocalizationKey key, LocalizationArguments arguments = null)
+		{
 			if (arguments == null)
 			{
 				return LocalizationSettings.StringDatabase.GetLocalizedString(key.Table, key.TableEntry, null, FallbackBehavior.UseProjectSettings);
@@ -107,17 +125,18 @@ namespace LuXuan.Localization
 		{
 			if (_localizedTextMetaCollections.TryGetValue(key, out var value))
 			{
-				CultureInfo cultureInfo = LocalizationSettings.SelectedLocale.Identifier.CultureInfo;
+				CultureInfo cultureInfo = LocalizationSettings.SelectedLocale?.Identifier.CultureInfo ?? CurrentCultureInfo ?? new CultureInfo("en");
 				LocalizedTextMeta localizedTextMeta = value.FindTextSetting(cultureInfo);
 				if (!localizedTextMeta.Equals(default(LocalizedTextMeta)))
 				{
-					TMP_FontAsset font = (string.IsNullOrEmpty(localizedTextMeta.FontAssetKey) ? null : _currentLoadedFonts[localizedTextMeta.FontAssetKey]);
-					Material material = (string.IsNullOrEmpty(localizedTextMeta.MaterialAssetKey) ? null : _currentLoadedMaterials[localizedTextMeta.MaterialAssetKey]);
+					TMP_FontAsset font = (!string.IsNullOrEmpty(localizedTextMeta.FontAssetKey) && _currentLoadedFonts.TryGetValue(localizedTextMeta.FontAssetKey, out var f)) ? f : null;
+					Material material = (!string.IsNullOrEmpty(localizedTextMeta.MaterialAssetKey) && _currentLoadedMaterials.TryGetValue(localizedTextMeta.MaterialAssetKey, out var m)) ? m : null;
 					return new LocalizedTextSetting(font, material, localizedTextMeta.FontSizeRatio, localizedTextMeta.CharacterSpacingBias, localizedTextMeta.LineSpacingBias);
 				}
 				return null;
 			}
-			throw new KeyNotFoundException("[LocalizationService.GetLocalizedTextSettings] 找不到 Key 為 " + key + " 的 LocalizedTextMetaCollection。");
+			Debug.LogWarning("[LocalizationService] missing LocalizedTextMetaCollection key: " + key);
+			return null;
 		}
 
 		public LocalizedTextProperty GetLocalizedTextProperty(LocalizationKey key, string textSettingKey, LocalizationArguments stringArguments = null)

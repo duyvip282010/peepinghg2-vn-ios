@@ -207,7 +207,7 @@ public class IOSBuildPrep
         var us = stem.IndexOf('_');
         if (us > 0) labels.Add(stem.Substring(0, us));
         if (stem.StartsWith("DialogueTree")) labels.Add("DialogueTrees");
-        if (stem.StartsWith("LocalizedTextMetaCollection")) labels.Add("LocalizedTextMetaCollections");
+        if (stem.StartsWith("LocalizedTextMetaCollection") || rel.Contains("LocalizedTextMetas/")) labels.Add("LocalizedTextMetaCollections");
         if (stem.StartsWith("DialogueActorSettings")) labels.Add("DialogueActorSettings");
         if (stem.StartsWith("InvestigationNoteData")) labels.Add("InvestigationNoteDatas");
         if (rel.Contains("PopupWindow")) labels.Add("PopupWindow");

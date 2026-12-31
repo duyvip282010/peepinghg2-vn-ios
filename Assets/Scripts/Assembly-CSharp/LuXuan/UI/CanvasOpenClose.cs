@@ -140,8 +140,8 @@ namespace LuXuan.UI
 			if (!IsInitialized)
 			{
 				_uILayerManager = uILayerManager;
-				_audio_Open.Initialize();
-				_audio_Close.Initialize();
+				_audio_Open?.Initialize();
+				_audio_Close?.Initialize();
 				Close(instant: true, checkIfOpened: false, notify: false, playAudio: false);
 				SetInteractable(interactable: false);
 				IsInitialized = true;
@@ -154,8 +154,8 @@ namespace LuXuan.UI
 			{
 				_uILayerManager.UnregisterUILayer(this);
 			}
-			_audio_Open.Dispose();
-			_audio_Close.Dispose();
+			_audio_Open?.Dispose();
+			_audio_Close?.Dispose();
 			if (_openCloseCancellation != null)
 			{
 				_openCloseCancellation.Cancel();
@@ -210,10 +210,8 @@ namespace LuXuan.UI
 		private async UniTask OpenInternal(bool instant, bool notify, bool playAudio, CancellationToken cancellationToken)
 		{
 			IsOpening = true;
-			if (notify)
-			{
-				OnBeforeOpened();
-			}
+			// Canvas first: a throw in OnBeforeOpened (e.g. localization)
+			// must never leave the menu invisible/black.
 			if (_canvas != null)
 			{
 				if (!_canvas.enabled)
@@ -225,11 +223,16 @@ namespace LuXuan.UI
 			{
 				_canvasGroup.gameObject.SetActive(value: true);
 			}
+			if (notify)
+			{
+				try { OnBeforeOpened(); }
+				catch (Exception e) { UnityEngine.Debug.LogException(e); }
+			}
 			if (playAudio)
 			{
 				PlayOpenCloseSfx(m_SfxRef_Open, _audio_Open, "Open");
 			}
-			_uILayerManager.RegisterUILayer(this);
+			_uILayerManager?.RegisterUILayer(this);
 			if (notify)
 			{
 				OnOpening();
@@ -325,7 +328,7 @@ namespace LuXuan.UI
 			{
 				PlayOpenCloseSfx(m_SfxRef_Close, _audio_Close, "Close");
 			}
-			_uILayerManager.UnregisterUILayer(this);
+			_uILayerManager?.UnregisterUILayer(this);
 			if (notify)
 			{
 				OnClosing();

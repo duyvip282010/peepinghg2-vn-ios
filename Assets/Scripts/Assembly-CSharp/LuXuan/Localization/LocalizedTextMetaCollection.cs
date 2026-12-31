@@ -15,7 +15,7 @@ namespace LuXuan.Localization
 
 		public LocalizedTextMeta FindTextSetting(CultureInfo cultureInfo)
 		{
-			return _textSettings.Find((LocalizedTextMeta x) => x.Locale.Identifier.CultureInfo == cultureInfo);
+			return _textSettings.Find((LocalizedTextMeta x) => x.Locale != null && x.Locale.Identifier.CultureInfo == cultureInfo);
 		}
 
 		public override string ToString()
