@@ -27,76 +27,42 @@ public class IOSBuildPrep
         BuildAddressables();
     }
 
-    // ---------------- URP ----------------
-    // v4 device: MainMenu black, NullRef in UniversalRenderPipeline ctor.
-    // Root cause: GraphicsSettings.m_RenderPipelineGlobalSettingsMap was {}
-    // (AssetRipper export) and every Unity.RenderPipelines.* DLL had Editor
-    // disabled, so the editor could not load UniversalRP/Renderer2D assets
-    // nor register UniversalRenderPipelineGlobalSettings. At runtime URP
-    // global settings (shader/texture resources) are null -> ctor throws
-    // every frame -> nothing renders except IMGUI overlay.
-    // Fix: Editor enabled on RP+NiloToon DLL metas, map entry in
-    // GraphicsSettings.asset, plus this reflection probe/registration so
-    // the build log proves pipeline + renderer list + global settings.
+    // ---------------- Render pipeline: Built-in (v6) ----------------
+    // v4: URP ctor NullRef (global settings map empty) -> MainMenu black,
+    // IMGUI overlay only. v5: registering UniversalRenderPipelineGlobalSettings
+    // made it WORSE: black from launch, no logo. All URP shaders in this
+    // project are DummyShaderTextExporter stubs and there is no real URP
+    // package (vendored DLLs only), so URP cannot render correctly.
+    // v6: drop URP entirely. GraphicsSettings.m_CustomRenderPipeline = null
+    // (Built-in RP). Materials/shaders here are simple unlit passes; strip
+    // the "RenderPipeline"="UniversalPipeline" SubShader tag (31 shaders)
+    // or Built-in RP would skip those SubShaders. 2D lights/post FX are
+    // lost, sprites/UI/Spine render unlit -- visible beats black.
     private static void FixRenderPipelineGlobalSettings()
     {
         try
         {
-            var urpType = System.Type.GetType(
-                "UnityEngine.Rendering.Universal.UniversalRenderPipeline, Unity.RenderPipelines.Universal.Runtime");
-            Debug.Log("[IOSBuildPrep][URP] UniversalRenderPipeline type: " +
-                      (urpType != null ? urpType.FullName : "NULL (DLL not loaded in Editor)"));
-            if (urpType == null) return;
-
-            var gsType = typeof(UnityEngine.Rendering.GraphicsSettings);
-            var getM = gsType.GetMethod("GetSettingsForRenderPipeline",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            var editorGsType = System.Type.GetType(
-                "UnityEditor.Rendering.EditorGraphicsSettings, UnityEditor.CoreModule");
-            var setM = editorGsType != null ? editorGsType.GetMethod(
-                "SetRenderPipelineGlobalSettingsAsset",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static) : null;
-            object current = getM != null
-                ? getM.MakeGenericMethod(urpType).Invoke(null, null) : null;
-            Debug.Log("[IOSBuildPrep][URP] global settings registered: " +
-                      (current != null ? current.ToString() : "NULL"));
-            if (current == null && setM != null)
+            UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = null;
+            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline set NULL (Built-in RP)");
+            int patched = 0, scanned = 0;
+            foreach (var file in Directory.GetFiles("Assets", "*.shader", SearchOption.AllDirectories))
             {
-                var asset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
-                    "Assets/MonoBehaviour/UniversalRenderPipelineGlobalSettings.asset");
-                Debug.Log("[IOSBuildPrep][URP] global settings asset load: " +
-                          (asset != null ? asset.GetType().FullName : "NULL"));
-                if (asset != null)
-                {
-                    setM.MakeGenericMethod(urpType).Invoke(null, new object[] { asset });
-                    AssetDatabase.SaveAssets();
-                    current = getM.MakeGenericMethod(urpType).Invoke(null, null);
-                    Debug.Log("[IOSBuildPrep][URP] global settings after register: " +
-                              (current != null ? current.ToString() : "STILL NULL"));
-                }
+                scanned++;
+                var text = File.ReadAllText(file);
+                if (!text.Contains("\"RenderPipeline\"=\"UniversalPipeline\"")) continue;
+                text = text.Replace(" \"RenderPipeline\"=\"UniversalPipeline\"", "")
+                           .Replace("\"RenderPipeline\"=\"UniversalPipeline\" ", "")
+                           .Replace("\"RenderPipeline\"=\"UniversalPipeline\"", "");
+                File.WriteAllText(file, text);
+                patched++;
             }
-
-            var pipeline = UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline;
-            Debug.Log("[IOSBuildPrep][URP] defaultRenderPipeline: " +
-                      (pipeline != null
-                          ? pipeline.name + " (" + pipeline.GetType().FullName + ")"
-                          : "NULL"));
-            if (pipeline != null)
-            {
-                var field = pipeline.GetType().GetField("m_RendererDataList",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var list = field != null ? field.GetValue(pipeline) as System.Collections.IList : null;
-                Debug.Log("[IOSBuildPrep][URP] rendererDataList count: " +
-                          (list != null ? list.Count.ToString() : "NULL"));
-                if (list != null)
-                    for (int i = 0; i < list.Count; i++)
-                        Debug.Log("[IOSBuildPrep][URP] renderer[" + i + "]: " +
-                                  (list[i] != null ? list[i].ToString() : "NULL"));
-            }
+            Debug.Log("[IOSBuildPrep][RP] stripped UniversalPipeline tag from " +
+                      patched + "/" + scanned + " shaders");
+            AssetDatabase.Refresh();
         }
         catch (System.Exception e)
         {
-            Debug.LogError("[IOSBuildPrep][URP] probe failed: " + e);
+            Debug.LogError("[IOSBuildPrep][RP] failed: " + e);
         }
     }
 
