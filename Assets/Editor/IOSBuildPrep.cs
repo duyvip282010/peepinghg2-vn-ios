@@ -44,21 +44,11 @@ public class IOSBuildPrep
         {
             UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = null;
             Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline set NULL (Built-in RP)");
-            int patched = 0, scanned = 0;
-            foreach (var file in Directory.GetFiles("Assets", "*.shader", SearchOption.AllDirectories))
-            {
-                scanned++;
-                var text = File.ReadAllText(file);
-                if (!text.Contains("\"RenderPipeline\"=\"UniversalPipeline\"")) continue;
-                text = text.Replace(" \"RenderPipeline\"=\"UniversalPipeline\"", "")
-                           .Replace("\"RenderPipeline\"=\"UniversalPipeline\" ", "")
-                           .Replace("\"RenderPipeline\"=\"UniversalPipeline\"", "");
-                File.WriteAllText(file, text);
-                patched++;
-            }
-            Debug.Log("[IOSBuildPrep][RP] stripped UniversalPipeline tag from " +
-                      patched + "/" + scanned + " shaders");
-            AssetDatabase.Refresh();
+            // NOTE: do NOT edit .shader files here. v6 attempt 1/2 stripped
+            // UniversalPipeline tags from 44 shaders; reimport + full bundle
+            // rebuild killed the runner (disk) during Addressables both times.
+            // Tagged Lit materials may not render under Built-in; UI/Sprite/
+            // Spine (MainMenu) use untagged shaders and will.
         }
         catch (System.Exception e)
         {
