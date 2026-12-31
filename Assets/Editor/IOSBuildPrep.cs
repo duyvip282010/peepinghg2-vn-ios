@@ -62,11 +62,21 @@ public class IOSBuildPrep
                 pipeline.name = "UniversalRP_v6";
                 var listField = urpAssetType.GetField("m_RendererDataList",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var listType = typeof(System.Collections.Generic.List<>).MakeGenericType(
-                    listField.FieldType.GetGenericArguments()[0]);
-                var list = (System.Collections.IList)System.Activator.CreateInstance(listType);
-                list.Add(renderer);
-                listField.SetValue(pipeline, list);
+                if (listField.FieldType.IsArray)
+                {
+                    var arr = System.Array.CreateInstance(
+                        listField.FieldType.GetElementType(), 1);
+                    arr.SetValue(renderer, 0);
+                    listField.SetValue(pipeline, arr);
+                }
+                else
+                {
+                    var listType = typeof(System.Collections.Generic.List<>).MakeGenericType(
+                        listField.FieldType.GetGenericArguments()[0]);
+                    var list = (System.Collections.IList)System.Activator.CreateInstance(listType);
+                    list.Add(renderer);
+                    listField.SetValue(pipeline, list);
+                }
                 AssetDatabase.CreateAsset(pipeline, "Assets/UniversalRP_v6.asset");
                 AssetDatabase.SaveAssets();
                 UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline =
