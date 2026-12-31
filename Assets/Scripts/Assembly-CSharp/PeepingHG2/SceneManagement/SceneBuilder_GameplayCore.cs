@@ -94,7 +94,7 @@ namespace PeepingHG2.SceneManagement
 		{
 			await _sceneService.LoadSceneAsync_Single(sceneName);
 			await UniTask.Yield();
-			await _sceneBuilderContainer.BuildSceneAsync(sceneType, sceneName);
+			try { await _sceneBuilderContainer.BuildSceneAsync(sceneType, sceneName); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
 		}
 	}
 }

@@ -41,7 +41,7 @@ namespace PeepingHG2.SceneManagement
 
 		public async UniTask BuildAsync(string sceneName)
 		{
-			await _audioBankManager.SwitchBankAsync(_sceneService.GetSceneAudioBanks(sceneName));
+			try { await _audioBankManager.SwitchBankAsync(_sceneService.GetSceneAudioBanks(sceneName)); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
 			BuildInternal();
 		}
 
@@ -50,8 +50,8 @@ namespace PeepingHG2.SceneManagement
 			LifetimeScope_MainMenu compositionRoot = _sceneCompositionRootLocator.GetCompositionRoot<LifetimeScope_MainMenu>();
 			compositionRoot.SetSceneBuilder(this);
 			compositionRoot.Build();
-			_configSave.ApplyAllSaverData();
-			_gameSave.ClearRecordData();
+			try { _configSave.ApplyAllSaverData(); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
+			try { _gameSave.ClearRecordData(); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
 		}
 
 		public async UniTask LoadAndBuildAsync(string sceneName, bool playLeaveTransition = true, bool playEnterTransition = true, Action<string> beforeCallback = null, Action<string> onCallback = null, Action<string> afterCallback = null)
@@ -71,7 +71,7 @@ namespace PeepingHG2.SceneManagement
 			{
 				await _sceneService.LoadSceneAsync_Single(sceneName);
 				await UniTask.Yield();
-				await _sceneBuilderContainer.BuildSceneAsync(_sceneService.GetSceneType(sceneName), sceneName);
+				try { await _sceneBuilderContainer.BuildSceneAsync(_sceneService.GetSceneType(sceneName), sceneName); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
 				onCallback?.Invoke(sceneName);
 				OnLoadAndBuild?.Invoke(sceneName);
 			}

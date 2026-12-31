@@ -53,13 +53,13 @@ namespace LuXuan.SceneManagement.Unity
 				if (!cancellationToken.IsCancellationRequested)
 				{
 					IsTransitioning = true;
-					_animator.SetBool(_boolParam, value: true);
-					if (!_canvas.enabled)
+					try
 					{
-						_canvas.enabled = true;
+						if (_animator != null) _animator.SetBool(_boolParam, value: true);
+						if (_canvas != null && !_canvas.enabled) _canvas.enabled = true;
+						await UniTask.Delay(TimeSpan.FromSeconds(_leaveDuration), ignoreTimeScale: false, PlayerLoopTiming.Update, cancellationToken);
 					}
-					await UniTask.Delay(TimeSpan.FromSeconds(_leaveDuration), ignoreTimeScale: false, PlayerLoopTiming.Update, cancellationToken);
-					IsTransitioning = false;
+					finally { IsTransitioning = false; }
 					// Fail-safe: if scene load/build throws or hangs, the
 					// black overlay must not stay up forever.
 					ForceEnterWatchdog().Forget();
@@ -72,9 +72,9 @@ namespace LuXuan.SceneManagement.Unity
 				if (_canvas != null && _canvas.enabled)
 				{
 					UnityEngine.Debug.LogError("[SceneTransition] Watchdog: enter never ran, force-clearing black overlay.");
-					_animator.SetBool(_boolParam, value: false);
 					_canvas.enabled = false;
 					IsTransitioning = false;
+					try { if (_animator != null) _animator.SetBool(_boolParam, value: false); } catch { }
 				}
 			}
 
@@ -92,14 +92,17 @@ namespace LuXuan.SceneManagement.Unity
 				if (!cancellationToken.IsCancellationRequested)
 				{
 					IsTransitioning = true;
-					await UniTask.DelayFrame(1);
-					_animator.SetBool(_boolParam, value: false);
-					await UniTask.Delay(TimeSpan.FromSeconds(_enterDuration), ignoreTimeScale: false, PlayerLoopTiming.Update, cancellationToken);
-					if (_canvas.enabled)
+					try
 					{
-						_canvas.enabled = false;
+						await UniTask.DelayFrame(1);
+						if (_animator != null) _animator.SetBool(_boolParam, value: false);
+						await UniTask.Delay(TimeSpan.FromSeconds(_enterDuration), ignoreTimeScale: false, PlayerLoopTiming.Update, cancellationToken);
 					}
-					IsTransitioning = false;
+					finally
+					{
+						if (_canvas != null) _canvas.enabled = false;
+						IsTransitioning = false;
+					}
 				}
 			}
 		}

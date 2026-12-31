@@ -38,6 +38,8 @@ namespace LuXuan.Localization
 			// left SelectedLocale null (async settings load on iOS).
 			try
 			{
+				LocalizationSettings.InitializationOperation.WaitForCompletion();
+				Debug.Log("[LocalizationService] locales=" + (LocalizationSettings.AvailableLocales?.Locales?.Count ?? -1) + " selected=" + (LocalizationSettings.SelectedLocale?.Identifier.Code ?? "null"));
 				if (LocalizationSettings.SelectedLocale == null)
 				{
 					var en = LocalizationSettings.AvailableLocales?.GetLocale("en");

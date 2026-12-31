@@ -179,6 +179,11 @@ public class IOSBuildPrep
 
         EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
+        foreach (var probe in new[] { "English (en)", "UI_en" })
+            foreach (var g in settings.groups)
+                foreach (var e in g.entries)
+                    if (e.address.Contains(probe))
+                        Debug.Log("[IOSBuildPrep] probe " + probe + " address=" + e.address + " MainAssetType=" + e.MainAssetType);
         Debug.Log($"[IOSBuildPrep] Addressables entries: {entries}, building player content...");
         AddressableAssetSettings.BuildPlayerContent(out var result);
         if (!string.IsNullOrEmpty(result.Error))
@@ -220,8 +225,14 @@ public class IOSBuildPrep
         { labels.Add("Localization"); labels.Add("StringTable"); labels.Add("StringTable-en"); }
         if (rel.Contains("Tables_Asset/") && stem.EndsWith("_en"))
         { labels.Add("Localization"); labels.Add("AssetTable"); labels.Add("AssetTable-en"); }
-        if (rel.Contains("Locales/") && fileName.Contains("(en)"))
-        { labels.Add("Localization"); labels.Add("Locale"); labels.Add("Locale-en"); }
+        if (rel.Contains("Locales/"))
+        {
+            labels.Add("Localization"); labels.Add("Locale");
+            var m = System.Text.RegularExpressions.Regex.Match(fileName, @"\(([a-zA-Z-]+)\)");
+            if (m.Success) labels.Add("Locale-" + m.Groups[1].Value);
+        }
+        if ((rel.Contains("Tables_String/") || rel.Contains("Tables_Asset/")) && stem.EndsWith("_en"))
+        { labels.Add("Locale-en"); labels.Add("Preload"); }
         if (rel.Contains("Tables_String/") && stem.Contains("Shared Data"))
         { labels.Add("Localization"); labels.Add("StringTable"); }
         foreach (var l in labels)

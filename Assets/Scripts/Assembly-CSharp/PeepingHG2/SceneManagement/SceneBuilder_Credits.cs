@@ -57,7 +57,7 @@ namespace PeepingHG2.SceneManagement
 			}
 			await _sceneService.LoadSceneAsync_Single(sceneName);
 			await UniTask.Yield();
-			await _sceneBuilderContainer.BuildSceneAsync(_sceneService.GetSceneType(sceneName), sceneName);
+			try { await _sceneBuilderContainer.BuildSceneAsync(_sceneService.GetSceneType(sceneName), sceneName); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
 			onCallback?.Invoke(sceneName);
 			OnLoadAndBuild?.Invoke(sceneName);
 			if (playEnterTransition)
