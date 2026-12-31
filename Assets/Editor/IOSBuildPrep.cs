@@ -42,7 +42,40 @@ public class IOSBuildPrep
     {
         try
         {
-            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline: " + UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline);
+            // AssetRipper UniversalRP.asset m_Script guid is a DLL type id,
+            // not the URP package script guid, so it loads as null and the
+            // player falls back to Built-in (shader recompile OOM in CI,
+            // black on device). Create a fresh URP asset + Renderer2D.
+            var urpAssetType = System.Type.GetType(
+                "UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
+            var renderer2DType = System.Type.GetType(
+                "UnityEngine.Rendering.Universal.Renderer2DData, Unity.RenderPipelines.Universal.2D.Runtime")
+                ?? System.Type.GetType(
+                "UnityEngine.Rendering.Universal.Renderer2DData, Unity.RenderPipelines.Universal.Runtime");
+            Debug.Log("[IOSBuildPrep][RP] urpAssetType=" + urpAssetType + " renderer2DType=" + renderer2DType);
+            if (urpAssetType != null && renderer2DType != null)
+            {
+                var renderer = ScriptableObject.CreateInstance(renderer2DType);
+                renderer.name = "Renderer2D_v6";
+                AssetDatabase.CreateAsset(renderer, "Assets/Renderer2D_v6.asset");
+                var pipeline = ScriptableObject.CreateInstance(urpAssetType);
+                pipeline.name = "UniversalRP_v6";
+                var listField = urpAssetType.GetField("m_RendererDataList",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var listType = typeof(System.Collections.Generic.List<>).MakeGenericType(
+                    listField.FieldType.GetGenericArguments()[0]);
+                var list = (System.Collections.IList)System.Activator.CreateInstance(listType);
+                list.Add(renderer);
+                listField.SetValue(pipeline, list);
+                AssetDatabase.CreateAsset(pipeline, "Assets/UniversalRP_v6.asset");
+                AssetDatabase.SaveAssets();
+                UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline =
+                    (UnityEngine.Rendering.RenderPipelineAsset)pipeline;
+                QualitySettings.renderPipeline =
+                    (UnityEngine.Rendering.RenderPipelineAsset)pipeline;
+            }
+            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline: " +
+                      UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline);
             // NOTE: do NOT edit .shader files here. v6 attempt 1/2 stripped
             // UniversalPipeline tags from 44 shaders; reimport + full bundle
             // rebuild killed the runner (disk) during Addressables both times.
