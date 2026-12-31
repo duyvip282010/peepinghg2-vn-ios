@@ -49,10 +49,13 @@ public class IOSBuildPrep
             if (urpType == null) return;
 
             var gsType = typeof(UnityEngine.Rendering.GraphicsSettings);
-            var getM = gsType.GetMethod("GetRenderPipelineGlobalSettingsAsset",
+            var getM = gsType.GetMethod("GetSettingsForRenderPipeline",
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            var setM = gsType.GetMethod("SetRenderPipelineGlobalSettingsAsset",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var editorGsType = System.Type.GetType(
+                "UnityEditor.Rendering.EditorGraphicsSettings, UnityEditor.CoreModule");
+            var setM = editorGsType != null ? editorGsType.GetMethod(
+                "SetRenderPipelineGlobalSettingsAsset",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static) : null;
             object current = getM != null
                 ? getM.MakeGenericMethod(urpType).Invoke(null, null) : null;
             Debug.Log("[IOSBuildPrep][URP] global settings registered: " +
@@ -80,17 +83,9 @@ public class IOSBuildPrep
                           : "NULL"));
             if (pipeline != null)
             {
-                var listProp = pipeline.GetType().GetProperty("rendererDataList",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
-                    System.Reflection.BindingFlags.Instance);
-                var list = listProp != null
-                    ? listProp.GetValue(pipeline) as System.Collections.IList : null;
-                if (list == null)
-                {
-                    var field = pipeline.GetType().GetField("m_RendererDataList",
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                    list = field != null ? field.GetValue(pipeline) as System.Collections.IList : null;
-                }
+                var field = pipeline.GetType().GetField("m_RendererDataList",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var list = field != null ? field.GetValue(pipeline) as System.Collections.IList : null;
                 Debug.Log("[IOSBuildPrep][URP] rendererDataList count: " +
                           (list != null ? list.Count.ToString() : "NULL"));
                 if (list != null)
