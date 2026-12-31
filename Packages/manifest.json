@@ -31,6 +31,7 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
-    "com.unity.addressables": "2.7.3"
+    "com.unity.addressables": "2.7.3",
+    "com.unity.render-pipelines.universal": "17.2.0"
   }
 }

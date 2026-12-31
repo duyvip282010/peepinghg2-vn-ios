@@ -42,8 +42,7 @@ public class IOSBuildPrep
     {
         try
         {
-            UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = null;
-            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline set NULL (Built-in RP)");
+            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline: " + UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline);
             // NOTE: do NOT edit .shader files here. v6 attempt 1/2 stripped
             // UniversalPipeline tags from 44 shaders; reimport + full bundle
             // rebuild killed the runner (disk) during Addressables both times.
