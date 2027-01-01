@@ -152,61 +152,32 @@ public class IOSBuildPrep
     // the prep log. Throws (fails CI) if anything is still null.
     private static void EnsureTmpSettingsAssets(TMP_FontAsset vn)
     {
+        // v8e: TMP Settings + Default Style Sheet YAML in repo now carry
+        // the real ugui package script GUIDs (2705215a... / ab2114bd...),
+        // so TMP_Settings.instance loads. Prep only verifies + wires VN
+        // default/fallback; no asset recreation (that aborted batchmode).
         var flags = System.Reflection.BindingFlags.Instance |
                     System.Reflection.BindingFlags.NonPublic |
                     System.Reflection.BindingFlags.Public;
-        const string sheetPath = "Assets/Resources/style sheets/Default Style Sheet.asset";
-        const string settingsPath = "Assets/Resources/TMP Settings.asset";
-        Directory.CreateDirectory("Assets/Resources/style sheets");
-
-        AssetDatabase.DeleteAsset(sheetPath);
-        var sheet = ScriptableObject.CreateInstance<TMP_StyleSheet>();
-        sheet.name = "Default Style Sheet";
-        typeof(TMP_StyleSheet).GetField("m_StyleList", flags)?.SetValue(sheet,
-            new List<TMP_Style>
-            {
-                MakeTmpStyle("Normal", "", ""),
-                MakeTmpStyle("H1", "<size=2em><b>", "</b></size>"),
-                MakeTmpStyle("H2", "<size=1.5em><b>", "</b></size>"),
-                MakeTmpStyle("H3", "<size=1.17em><b>", "</b></size>"),
-                MakeTmpStyle("Quote", "<i><size=75%>", "</size></i>"),
-                MakeTmpStyle("Link", "<u>", "</u>"),
-                MakeTmpStyle("Title", "<size=125%><b><align=center>", "</align></b></size>"),
-            });
-        typeof(TMP_StyleSheet).GetMethod("RefreshStyles", flags)?.Invoke(sheet, null);
-        AssetDatabase.CreateAsset(sheet, sheetPath);
-
-        AssetDatabase.DeleteAsset(settingsPath);
-        var settings = ScriptableObject.CreateInstance<TMP_Settings>();
-        settings.name = "TMP Settings";
-        void Set(string name, object value) =>
-            typeof(TMP_Settings).GetField(name, flags)?.SetValue(settings, value);
-        Set("m_defaultFontAsset", vn);
-        Set("m_fallbackFontAssets", new List<TMP_FontAsset> { vn });
-        Set("m_defaultStyleSheet", sheet);
-        AssetDatabase.CreateAsset(settings, settingsPath);
+        var settings = TMP_Settings.instance;
+        Debug.Log("[IOSBuildPrep][TMP] instance=" + (settings != null)
+            + " styleSheet=" + (settings != null && TMP_Settings.defaultStyleSheet != null
+                ? TMP_Settings.defaultStyleSheet.name : "NULL"));
+        if (settings == null || TMP_Settings.defaultStyleSheet == null)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] TMP Settings/style sheet still null");
+        if (vn == null) return;
+        typeof(TMP_Settings).GetField("m_defaultFontAsset", flags)?.SetValue(settings, vn);
+        var fb = typeof(TMP_Settings).GetField("m_fallbackFontAssets", flags)
+                     ?.GetValue(settings) as List<TMP_FontAsset> ?? new List<TMP_FontAsset>();
+        if (!fb.Contains(vn)) fb.Add(vn);
+        typeof(TMP_Settings).GetField("m_fallbackFontAssets", flags)?.SetValue(settings, fb);
+        EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-
-        // Proof: reload from disk exactly as the player Resources load will.
-        var loaded = AssetDatabase.LoadAssetAtPath<TMP_Settings>(settingsPath);
-        var loadedSheet = AssetDatabase.LoadAssetAtPath<TMP_StyleSheet>(sheetPath);
-        object Get(string name) =>
-            loaded == null ? null : typeof(TMP_Settings).GetField(name, flags)?.GetValue(loaded);
-        var defFont = Get("m_defaultFontAsset") as TMP_FontAsset;
-        var defSheet = Get("m_defaultStyleSheet") as TMP_StyleSheet;
-        var fallbacks = Get("m_fallbackFontAssets") as List<TMP_FontAsset>;
-        Debug.Log("[IOSBuildPrep][TMP] settings=" + (loaded != null)
-            + " sheet=" + (loadedSheet != null)
-            + " defaultFont=" + (defFont != null ? defFont.name : "NULL")
-            + " defaultStyleSheet=" + (defSheet != null ? defSheet.name : "NULL")
-            + " fallbacks=" + (fallbacks == null ? "NULL" : fallbacks.Count.ToString())
-            + " instance=" + (TMP_Settings.instance != null));
-        if (loaded == null || loadedSheet == null || defSheet == null
-            || (vn != null && (defFont == null || fallbacks == null || !fallbacks.Contains(vn))))
-            throw new BuildFailedException("[IOSBuildPrep][TMP] TMP Settings proof FAILED");
+        Debug.Log("[IOSBuildPrep][TMP] defaultFont=" + TMP_Settings.defaultFontAsset?.name
+            + " fallbacks=" + fb.Count + " proof OK");
+        if (TMP_Settings.defaultFontAsset != vn)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] default font proof FAILED");
     }
-
 
     private static TMP_Style MakeTmpStyle(string name, string opening, string closing)
     {
