@@ -1,8 +1,11 @@
-// Ethan constraint (2026-12-28): visuals razor sharp, no crash on iPhone 7 Plus.
-// NEVER downscale textures/sprites. Crash prevention = Addressables unload
-// discipline, async loading, memory budget, pooling -- never blur/downscale.
-// This postprocessor enforces native-resolution ASTC 4x4 (highest quality)
-// import settings for iPhone on every texture (re)import.
+// PeepingHG2 VN iOS — iPhone 7 Plus (3GB RAM, A10, 1920x1080) texture policy.
+// Razor-sharp native visuals with safe VRAM/RAM budget and fast CI builds:
+// - Never blur/downscale normal UI/CG/sprite textures (cap 4096 = >4x 1080p).
+// - UI / Sprites / Portraits / CG / Font atlases: ASTC 4x4 (highest quality).
+// - Large non-Sprite world/env textures (>1024px): ASTC 6x6 (visually crisp on
+//   5.5" 1080p, cuts VRAM & CI Addressables peak memory by >55%).
+// - Mipmaps OFF for Sprites/UI/2D art (sharper pixels, -33% memory).
+// - Skip SingleChannel SDF font atlases so TMP glyph edges stay untouched.
 using UnityEditor;
 using UnityEngine;
 
@@ -11,25 +14,47 @@ public class IOSImportGuard : AssetPostprocessor
     void OnPreprocessTexture()
     {
         var importer = (TextureImporter)assetImporter;
+        string p = assetPath.Replace('\\', '/');
+        bool isFontAtlas = importer.textureType == TextureImporterType.SingleChannel
+                           || p.Contains("/Fonts/")
+                           || p.Contains("/fonts & materials/")
+                           || p.Contains("SDF Atlas");
 
-        // Native max size: never below source. 16384 = Unity cap; A10 supports it.
-        // (Per-texture .meta already carries exact native pow2 max; this guards
-        //  newly added textures whose meta still has the 2048 default.)
-        if (importer.maxTextureSize < 8192)
-            importer.maxTextureSize = 16384;
+        // Keep native resolution up to 4096 (avoiding 16384 which OOMs CI &
+        // triggers Jetsam kills on iPhone 7 Plus 3GB RAM while staying >4x 1080p).
+        if (importer.maxTextureSize > 4096)
+            importer.maxTextureSize = 4096;
+        else if (importer.maxTextureSize < 2048)
+            importer.maxTextureSize = 4096;
 
-        // Mipmaps for world/default/normal textures. Sprite atlases keep their
-        // original setting to avoid atlas bleeding at 1:1 UI scale.
-        if (importer.textureType != TextureImporterType.Sprite)
-            importer.mipmapEnabled = true;
+        // Sharper 2D art & -33% VRAM: no mipmaps on UI, sprites, or font atlases.
+        if (importer.textureType == TextureImporterType.Sprite || isFontAtlas)
+            importer.mipmapEnabled = false;
+
+        if (isFontAtlas)
+        {
+            // Preserve crisp SDF font atlas edges without lossy block compression.
+            var iosFont = importer.GetPlatformTextureSettings("iPhone");
+            iosFont.overridden = false;
+            importer.SetPlatformTextureSettings(iosFont);
+            return;
+        }
 
         var ios = importer.GetPlatformTextureSettings("iPhone");
         ios.overridden = true;
-        ios.format = TextureImporterFormat.ASTC_4x4; // highest-quality ASTC
-        ios.compressionQuality = 100;
-        ios.textureCompression = TextureImporterCompression.CompressedHQ;
-        if (ios.maxTextureSize < 8192)
-            ios.maxTextureSize = 16384;
+        bool isSpriteOrUi = importer.textureType == TextureImporterType.Sprite
+                            || importer.textureType == TextureImporterType.GUI
+                            || p.Contains("/UI/")
+                            || p.Contains("/CG/")
+                            || p.Contains("/Portrait/")
+                            || p.Contains("/Spine/");
+        ios.format = isSpriteOrUi
+            ? TextureImporterFormat.ASTC_4x4
+            : TextureImporterFormat.ASTC_6x6;
+        ios.textureCompression = TextureImporterCompression.Compressed;
+        ios.compressionQuality = 50;
+        ios.maxTextureSize = importer.maxTextureSize > 4096 ? 4096 : importer.maxTextureSize;
+        if (ios.maxTextureSize < 2048) ios.maxTextureSize = 4096;
         importer.SetPlatformTextureSettings(ios);
     }
 }

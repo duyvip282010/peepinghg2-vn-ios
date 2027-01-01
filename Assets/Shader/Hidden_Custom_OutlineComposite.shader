@@ -1,43 +1,23 @@
 Shader "Hidden/Custom/OutlineComposite" {
-	Properties {
-	}
-	//DummyShaderTextExporter
-	SubShader{
-		Tags { "RenderType" = "Opaque" }
-		LOD 200
-
-		Pass
-		{
-			HLSLPROGRAM
-			#pragma vertex vert
-			#pragma fragment frag
-
-			float4x4 unity_ObjectToWorld;
-			float4x4 unity_MatrixVP;
-
-			struct Vertex_Stage_Input
-			{
-				float4 pos : POSITION;
-			};
-
-			struct Vertex_Stage_Output
-			{
-				float4 pos : SV_POSITION;
-			};
-
-			Vertex_Stage_Output vert(Vertex_Stage_Input input)
-			{
-				Vertex_Stage_Output output;
-				output.pos = mul(unity_MatrixVP, mul(unity_ObjectToWorld, input.pos));
-				return output;
-			}
-
-			float4 frag(Vertex_Stage_Output input) : SV_TARGET
-			{
-				return float4(1.0, 1.0, 1.0, 1.0); // RGBA
-			}
-
-			ENDHLSL
-		}
-	}
+    Properties { }
+    SubShader {
+        Tags { "RenderType"="Transparent" "Queue"="Transparent" }
+        ZWrite Off ZTest Always Cull Off Blend SrcAlpha OneMinusSrcAlpha
+        Pass {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            struct appdata { uint vertexID : SV_VertexID; };
+            struct v2f { float4 pos : SV_POSITION; };
+            v2f vert(appdata v) {
+                v2f o;
+                float2 uv = float2((v.vertexID << 1) & 2, v.vertexID & 2);
+                o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);
+                return o;
+            }
+            float4 frag(v2f i) : SV_Target { return float4(0, 0, 0, 0); }
+            ENDCG
+        }
+    }
+    Fallback Off
 }

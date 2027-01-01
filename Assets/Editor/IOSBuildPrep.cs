@@ -1,125 +1,368 @@
-// PeepingHG2 VN iOS — pre-build prep (Stage C+D), runs in CI before player build.
-// 1) Be Vietnam Pro Regular TMP font asset + fallback on every TMP font asset
-//    and TMP Settings default (original fonts lack Vietnamese glyphs).
-// 2) Addressables: rebuild groups from Assets/AssetBundles/<hash> dirs
-//    (original bundle grouping), addresses/labels heuristic from game keys,
-//    AssetReference original GUIDs added as labels (see guid map json),
-//    localization labels for EN(=VN) slot, scenes as Scenes/<name>.unity.
-//    Then BuildPlayerContent for iOS.
+// PeepingHG2 VN iOS — clean, fail-fast pre-build pipeline.
+// 1) Repair real URP 17.2 assets (UniversalRP.asset, Renderer2D, PostProcessData,
+//    UniversalRenderPipelineGlobalSettings) and disable dummy/heavy features
+//    (OutlineMaskFeature, NiloToonAllInOneRendererFeature, SSAO) for iPhone 7 Plus.
+// 2) Verify TMP Settings & Default Style Sheet (no Activator.CreateInstance crash),
+//    build/patch BeVietnamPro-Regular SDF.asset (baked Vietnamese + ASCII + dynamic
+//    multi-atlas fallback) into Resources AND every TMP_FontAsset in the project.
+// 3) Export all Gallery/CG/Sprite IDs into Resources/cheatvn_gallery_ids.txt so
+//    the cheat menu unlocks 100% of gallery items from ANY scene.
+// 4) Verify FMODStudioSettings loads cleanly from remapped source scripts.
+// 5) Build Addressables cleanly (excluding duplicate AddressableAssetsData path).
+// 6) Report exact missing-script counts on key scenes for CI visibility.
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEditor;
 using UnityEditor.AddressableAssets;
-using UnityEditor.AddressableAssets.Build;
 using UnityEditor.AddressableAssets.Settings;
 using UnityEditor.AddressableAssets.Settings.GroupSchemas;
 using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.TextCore.LowLevel;
 
 public class IOSBuildPrep
 {
-    public static void RunPrep()
+    private const string VnTtfPath = "Assets/Main/Fonts/BeVietnamPro-Regular.ttf";
+    private const string VnSdfPath = "Assets/Resources/BeVietnamPro-Regular SDF.asset";
+
+    // Full printable ASCII + Latin-1/Latin Extended-A/B + Vietnamese precomposed +
+    // Vietnamese tone/currency/punctuation symbols so every VN string renders on frame 1.
+    private const string VietnameseCharset =
+        " !\"#$%&'()*+,-./0123456789:;<=>?@" +
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`" +
+        "abcdefghijklmnopqrstuvwxyz{|}~" +
+        "\u00A0\u00AB\u00BB\u00B7\u00D7\u00F7\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u2039\u203A\u20AB\u2190\u2191\u2192\u2193\u25CF\u25CB\u2605\u2606\u2665" +
+        "ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúý" +
+        "ĂăĐđĨĩŨũƠơƯư" +
+        "ẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊị" +
+        "ỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ";
+
+    public static void RunPrep(bool buildAddressables)
     {
-        FixRenderPipelineGlobalSettings();
-        // TMP Settings FIRST: TMP_FontAsset.CreateFontAsset itself NREs
-        // while TMP_Settings.instance is null (v8/v8b prep abort).
-        EnsureTmpSettingsAssets(null);
-        var vnFont = AssignVietnameseFontFallback();
-        EnsureTmpSettingsAssets(vnFont); // throws on failure: never ship guessed font state
-        BuildAddressables();
+        Debug.Log($"[IOSBuildPrep] === Start (buildAddressables={buildAddressables}) ===");
+        FixRenderPipelineAndFeatures();
+        var vnFont = EnsureTmpSettingsAndVietnameseFont();
+        VerifyFmodSettings();
+        ExportGalleryIdsForCheatMenu();
+        VerifyKeyScenesMissingScripts();
+        if (buildAddressables)
+        {
+            BuildAddressables();
+        }
+        else
+        {
+            ConfigureAddressablesSkipWithPlayer();
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("[IOSBuildPrep] === Complete ===");
     }
 
-    // ---------------- Render pipeline: Built-in (v6) ----------------
-    // v4: URP ctor NullRef (global settings map empty) -> MainMenu black,
-    // IMGUI overlay only. v5: registering UniversalRenderPipelineGlobalSettings
-    // made it WORSE: black from launch, no logo. All URP shaders in this
-    // project are DummyShaderTextExporter stubs and there is no real URP
-    // package (vendored DLLs only), so URP cannot render correctly.
-    // v6: drop URP entirely. GraphicsSettings.m_CustomRenderPipeline = null
-    // (Built-in RP). Materials/shaders here are simple unlit passes; strip
-    // the "RenderPipeline"="UniversalPipeline" SubShader tag (31 shaders)
-    // or Built-in RP would skip those SubShaders. 2D lights/post FX are
-    // lost, sprites/UI/Spine render unlit -- visible beats black.
-    private static void FixRenderPipelineGlobalSettings()
+    // ---------------- 1. URP 17.2 ----------------
+    private static void FixRenderPipelineAndFeatures()
+    {
+        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+        var urpAsset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/MonoBehaviour/UniversalRP.asset");
+        var globalSettings = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/MonoBehaviour/UniversalRenderPipelineGlobalSettings.asset");
+        var pkgPostProcess = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
+            "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+        var dbgReplace = AssetDatabase.LoadAssetAtPath<Shader>(
+            "Packages/com.unity.render-pipelines.universal/Shaders/Debug/DebugReplacement.shader");
+        var dbgHdr = AssetDatabase.LoadAssetAtPath<Shader>(
+            "Packages/com.unity.render-pipelines.universal/Shaders/Debug/HDRDebugView.shader");
+        var ssaoShader = AssetDatabase.LoadAssetAtPath<Shader>(
+            "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader");
+
+        Debug.Log("[IOSBuildPrep][RP] urpAsset=" + (urpAsset ? urpAsset.name : "NULL")
+            + " globalSettings=" + (globalSettings ? globalSettings.name : "NULL")
+            + " pkgPostProcess=" + (pkgPostProcess ? pkgPostProcess.name : "NULL")
+            + " dbgReplace=" + (dbgReplace ? dbgReplace.name : "NULL")
+            + " dbgHdr=" + (dbgHdr ? dbgHdr.name : "NULL"));
+
+        // Disable broken/dummy/heavy renderer features so zero whiteout/blackout passes run.
+        foreach (var featPath in new[]
+        {
+            "Assets/MonoBehaviour/OutlineMaskFeature.asset",
+            "Assets/MonoBehaviour/NiloToonAllInOneRendererFeature.asset",
+            "Assets/MonoBehaviour/ScreenSpaceAmbientOcclusion.asset",
+        })
+        {
+            var feat = AssetDatabase.LoadAssetAtPath<ScriptableObject>(featPath);
+            if (feat == null) continue;
+            var activeField = feat.GetType().GetField("m_Active", BF);
+            if (activeField != null && activeField.FieldType == typeof(bool))
+            {
+                activeField.SetValue(feat, false);
+                EditorUtility.SetDirty(feat);
+                Debug.Log("[IOSBuildPrep][RP] Disabled renderer feature: " + featPath);
+            }
+        }
+
+        // Repair shader/data references inside all exported renderer assets so ZERO deleted GUIDs remain.
+        foreach (var rendererPath in new[]
+        {
+            "Assets/MonoBehaviour/Renderer2D.asset",
+            "Assets/MonoBehaviour/Renderer2D_Bubble.asset",
+            "Assets/MonoBehaviour/3D_NiloToon_Renderer_Renderer.asset",
+        })
+        {
+            var r = AssetDatabase.LoadAssetAtPath<ScriptableObject>(rendererPath);
+            if (r == null)
+            {
+                Debug.LogWarning("[IOSBuildPrep][RP] Renderer missing: " + rendererPath);
+                continue;
+            }
+            var t = r.GetType();
+            if (pkgPostProcess != null)
+            {
+                var ppField = t.GetField("m_PostProcessData", BF) ?? t.GetField("postProcessData", BF);
+                if (ppField != null) ppField.SetValue(r, pkgPostProcess);
+            }
+            var dbgField = t.GetField("debugShaders", BF);
+            if (dbgField != null)
+            {
+                var dbgObj = dbgField.GetValue(r);
+                if (dbgObj != null)
+                {
+                    var dt = dbgObj.GetType();
+                    if (dbgReplace != null) dt.GetField("debugReplacementPS", BF)?.SetValue(dbgObj, dbgReplace);
+                    if (dbgHdr != null) dt.GetField("hdrDebugViewPS", BF)?.SetValue(dbgObj, dbgHdr);
+                    dbgField.SetValue(r, dbgObj);
+                }
+            }
+            TryReloadNullResources(r, "Packages/com.unity.render-pipelines.universal");
+            EditorUtility.SetDirty(r);
+            Debug.Log("[IOSBuildPrep][RP] Repaired renderer: " + rendererPath + " (" + t.Name + ")");
+        }
+
+        // Register global settings safely via EditorGraphicsSettings (URP 17.2).
+        if (globalSettings != null)
+        {
+            TryReloadNullResources(globalSettings, "Packages/com.unity.render-pipelines.universal");
+            TryReloadNullResources(globalSettings, "Packages/com.unity.render-pipelines.core");
+            if (ssaoShader != null)
+                TrySetEmbeddedShader(globalSettings, "ScreenSpaceAmbientOcclusionPersistentResources", "m_Shader", ssaoShader, BF);
+            TryRegisterGlobalSettings(globalSettings);
+            EditorUtility.SetDirty(globalSettings);
+        }
+
+        if (urpAsset == null)
+        {
+            // Safety fallback only if exported UniversalRP.asset failed to deserialize.
+            var renderer2D = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/MonoBehaviour/Renderer2D.asset");
+            var urpType = Type.GetType("UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
+            if (urpType == null || renderer2D == null)
+                throw new BuildFailedException("[IOSBuildPrep][RP] UniversalRP.asset AND fallback types are null!");
+            var createMethods = urpType.GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .Where(m => m.Name == "Create" && m.GetParameters().Length == 1).ToArray();
+            if (createMethods.Length > 0)
+                urpAsset = createMethods[0].Invoke(null, new object[] { renderer2D }) as RenderPipelineAsset;
+            if (urpAsset == null)
+                throw new BuildFailedException("[IOSBuildPrep][RP] UniversalRenderPipelineAsset.Create returned null!");
+            AssetDatabase.CreateAsset(urpAsset, "Assets/UniversalRP_iOS.asset");
+        }
+        else
+        {
+            // Optimize UniversalRP for iPhone 7 Plus (crisp 1.0x render scale, no wasteful 3D shadows/lens flare).
+            var ut = urpAsset.GetType();
+            ut.GetField("m_RenderScale", BF)?.SetValue(urpAsset, 1.0f);
+            ut.GetField("m_MSAA", BF)?.SetValue(urpAsset, 1);
+            ut.GetField("m_SupportDataDrivenLensFlare", BF)?.SetValue(urpAsset, false);
+            ut.GetField("m_SupportScreenSpaceLensFlare", BF)?.SetValue(urpAsset, false);
+            ut.GetField("m_MainLightShadowsSupported", BF)?.SetValue(urpAsset, false);
+            ut.GetField("m_AdditionalLightShadowsSupported", BF)?.SetValue(urpAsset, false);
+            ut.GetField("m_UseSRPBatcher", BF)?.SetValue(urpAsset, true);
+            EditorUtility.SetDirty(urpAsset);
+        }
+
+        GraphicsSettings.defaultRenderPipeline = urpAsset;
+        QualitySettings.renderPipeline = urpAsset;
+        AssetDatabase.SaveAssets();
+        Debug.Log("[IOSBuildPrep][RP] Active pipeline = " + GraphicsSettings.defaultRenderPipeline.name
+            + " | Quality pipeline = " + (QualitySettings.renderPipeline ? QualitySettings.renderPipeline.name : "NULL"));
+    }
+
+    private static void TryRegisterGlobalSettings(ScriptableObject globalSettings)
     {
         try
         {
-            // AssetRipper UniversalRP.asset m_Script guid is a DLL type id,
-            // not the URP package script guid, so it loads as null and the
-            // player falls back to Built-in (shader recompile OOM in CI,
-            // black on device). Create a fresh URP asset + Renderer2D.
-            var urpAssetType = System.Type.GetType(
-                "UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
-            var renderer2DType = System.Type.GetType(
-                "UnityEngine.Rendering.Universal.Renderer2DData, Unity.RenderPipelines.Universal.2D.Runtime")
-                ?? System.Type.GetType(
-                "UnityEngine.Rendering.Universal.Renderer2DData, Unity.RenderPipelines.Universal.Runtime");
-            Debug.Log("[IOSBuildPrep][RP] urpAssetType=" + urpAssetType + " renderer2DType=" + renderer2DType);
-            if (urpAssetType != null && renderer2DType != null)
+            var egsType = Type.GetType("UnityEditor.Rendering.EditorGraphicsSettings, UnityEditor.CoreModule");
+            if (egsType == null) return;
+            var urpType = Type.GetType("UnityEngine.Rendering.Universal.UniversalRenderPipeline, Unity.RenderPipelines.Universal.Runtime");
+            if (urpType == null) return;
+            foreach (var m in egsType.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
             {
-                var renderer = ScriptableObject.CreateInstance(renderer2DType);
-                renderer.name = "Renderer2D_v6";
-                AssetDatabase.CreateAsset(renderer, "Assets/Renderer2D_v6.asset");
-                var pipeline = ScriptableObject.CreateInstance(urpAssetType);
-                pipeline.name = "UniversalRP_v6";
-                var listField = urpAssetType.GetField("m_RendererDataList",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if (listField.FieldType.IsArray)
+                if (m.Name != "SetRenderPipelineGlobalSettingsAsset") continue;
+                var ps = m.GetParameters();
+                if (m.IsGenericMethodDefinition && ps.Length == 1)
                 {
-                    var arr = System.Array.CreateInstance(
-                        listField.FieldType.GetElementType(), 1);
-                    arr.SetValue(renderer, 0);
-                    listField.SetValue(pipeline, arr);
+                    m.MakeGenericMethod(urpType).Invoke(null, new object[] { globalSettings });
+                    Debug.Log("[IOSBuildPrep][RP] Registered global settings via generic " + m.Name);
+                    return;
                 }
-                else
+                if (!m.IsGenericMethodDefinition && ps.Length == 2)
                 {
-                    var listType = typeof(System.Collections.Generic.List<>).MakeGenericType(
-                        listField.FieldType.GetGenericArguments()[0]);
-                    var list = (System.Collections.IList)System.Activator.CreateInstance(listType);
-                    list.Add(renderer);
-                    listField.SetValue(pipeline, list);
+                    m.Invoke(null, new object[] { urpType, globalSettings });
+                    Debug.Log("[IOSBuildPrep][RP] Registered global settings via 2-arg " + m.Name);
+                    return;
                 }
-                AssetDatabase.CreateAsset(pipeline, "Assets/UniversalRP_v6.asset");
-                AssetDatabase.SaveAssets();
-                UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline =
-                    (UnityEngine.Rendering.RenderPipelineAsset)pipeline;
-                QualitySettings.renderPipeline =
-                    (UnityEngine.Rendering.RenderPipelineAsset)pipeline;
             }
-            Debug.Log("[IOSBuildPrep][RP] defaultRenderPipeline: " +
-                      UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline);
-            // NOTE: do NOT edit .shader files here. v6 attempt 1/2 stripped
-            // UniversalPipeline tags from 44 shaders; reimport + full bundle
-            // rebuild killed the runner (disk) during Addressables both times.
-            // Tagged Lit materials may not render under Built-in; UI/Sprite/
-            // Spine (MainMenu) use untagged shaders and will.
+            Debug.LogWarning("[IOSBuildPrep][RP] SetRenderPipelineGlobalSettingsAsset overload not found; keeping GraphicsSettings map.");
         }
-        catch (System.Exception e)
+        catch (Exception e)
         {
-            Debug.LogError("[IOSBuildPrep][RP] failed: " + e);
+            Debug.LogWarning("[IOSBuildPrep][RP] TryRegisterGlobalSettings warning: " + e.Message);
         }
     }
 
-    // ---------------- Font ----------------
-    private static TMP_FontAsset AssignVietnameseFontFallback()
+    private static void TryReloadNullResources(object target, string basePath)
     {
-        const string fontPath = "Assets/Main/Fonts/BeVietnamPro-Regular.ttf";
-        const string assetPath = "Assets/Main/Fonts/BeVietnamPro-Regular SDF.asset";
-        var font = AssetDatabase.LoadAssetAtPath<Font>(fontPath);
-        if (font == null) throw new BuildFailedException("[IOSBuildPrep] VN font missing: " + fontPath);
+        try
+        {
+            var reloader = Type.GetType("UnityEngine.Rendering.ResourceReloader, Unity.RenderPipelines.Core.Runtime");
+            var method = reloader?.GetMethod("ReloadAllNullIn", BindingFlags.Static | BindingFlags.Public);
+            method?.Invoke(null, new[] { target, (object)basePath });
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[IOSBuildPrep][RP] ResourceReloader skipped for " + target + ": " + e.Message);
+        }
+    }
 
-        var vn = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(assetPath);
+    private static void TrySetEmbeddedShader(ScriptableObject settings, string itemTypeName, string fieldName, Shader shader, BindingFlags bf)
+    {
+        try
+        {
+            var so = new SerializedObject(settings);
+            var prop = so.FindProperty("m_Settings.m_RuntimeSettings.m_List");
+            if (prop == null || !prop.isArray) return;
+            for (int i = 0; i < prop.arraySize; i++)
+            {
+                var el = prop.GetArrayElementAtIndex(i);
+                var val = el.managedReferenceValue;
+                if (val != null && val.GetType().Name == itemTypeName)
+                {
+                    val.GetType().GetField(fieldName, bf)?.SetValue(val, shader);
+                    EditorUtility.SetDirty(settings);
+                    break;
+                }
+            }
+        }
+        catch { }
+    }
+
+    // ---------------- 2. TMP Settings & Vietnamese Font ----------------
+    private static TMP_FontAsset EnsureTmpSettingsAndVietnameseFont()
+    {
+        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+        var settings = TMP_Settings.instance;
+        if (settings == null)
+        {
+            settings = Resources.Load<TMP_Settings>("TMP Settings");
+            if (settings != null)
+            {
+                foreach (var sf in typeof(TMP_Settings).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
+                    if (sf.FieldType == typeof(TMP_Settings)) sf.SetValue(null, settings);
+            }
+        }
+        Debug.Log("[IOSBuildPrep][TMP] instance=" + (settings != null)
+            + " styleSheet=" + (settings != null && TMP_Settings.defaultStyleSheet != null ? TMP_Settings.defaultStyleSheet.name : "NULL")
+            + " spriteAsset=" + (settings != null && TMP_Settings.defaultSpriteAsset != null ? TMP_Settings.defaultSpriteAsset.name : "NULL"));
+        if (settings == null)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] TMP_Settings is NULL — check GUID remap for Unity.TextMeshPro!");
+        if (TMP_Settings.defaultStyleSheet == null)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] Default Style Sheet is NULL — check Default Style Sheet.asset GUID!");
+
+        // Never wipe dynamic glyphs during iOS player build!
+        typeof(TMP_Settings).GetField("m_ClearDynamicDataOnBuild", BF)?.SetValue(settings, false);
+
+        var ttf = AssetDatabase.LoadAssetAtPath<Font>(VnTtfPath)
+                  ?? AssetDatabase.LoadAssetAtPath<Font>("Assets/Resources/BeVietnamPro-Regular.ttf");
+        if (ttf == null)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] BeVietnamPro-Regular.ttf missing!");
+
+        var vn = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(VnSdfPath);
         if (vn == null)
         {
-            vn = TMP_FontAsset.CreateFontAsset(font);
-            if (vn == null) throw new BuildFailedException("[IOSBuildPrep] CreateFontAsset VN returned null");
+            Directory.CreateDirectory(Path.GetDirectoryName(VnSdfPath));
+            vn = TMP_FontAsset.CreateFontAsset(
+                ttf, 48, 6, GlyphRenderMode.SDFAA, 1024, 1024,
+                AtlasPopulationMode.Dynamic, enableMultiAtlasSupport: true);
+            if (vn == null)
+                throw new BuildFailedException("[IOSBuildPrep][TMP] CreateFontAsset returned null!");
             vn.name = "BeVietnamPro-Regular SDF";
-            AssetDatabase.CreateAsset(vn, assetPath);
+            vn.isMultiAtlasTexturesEnabled = true;
+
+            // Assign a valid SDF material shader so glyphs NEVER render magenta/invisible.
+            var sdfShader = Shader.Find("TextMeshPro/Distance Field")
+                            ?? Shader.Find("TextMeshPro/Mobile/Distance Field");
+            if (sdfShader != null && vn.material != null)
+                vn.material.shader = sdfShader;
+
+            AssetDatabase.CreateAsset(vn, VnSdfPath);
+            if (vn.atlasTexture != null)
+            {
+                vn.atlasTexture.name = vn.name + " Atlas";
+                AssetDatabase.AddObjectToAsset(vn.atlasTexture, vn);
+            }
+            if (vn.material != null)
+            {
+                vn.material.name = vn.name + " Material";
+                if (vn.atlasTexture != null)
+                    vn.material.SetTexture(ShaderUtilities.ID_MainTex, vn.atlasTexture);
+                AssetDatabase.AddObjectToAsset(vn.material, vn);
+            }
+            EditorUtility.SetDirty(vn);
             AssetDatabase.SaveAssets();
         }
 
+        // Pre-bake full ASCII + Vietnamese charset into the SDF atlas (fast, zero tofu on frame 1).
+        try
+        {
+            var cddbProp = typeof(TMP_FontAsset).GetProperty("clearDynamicDataOnBuild", BF);
+            if (cddbProp != null && cddbProp.CanWrite) cddbProp.SetValue(vn, false);
+            else typeof(TMP_FontAsset).GetField("m_ClearDynamicDataOnBuild", BF)?.SetValue(vn, false);
+            bool ok = vn.TryAddCharacters(VietnameseCharset, out string missing);
+            // Attach any extra atlas page textures created during multi-atlas pre-bake.
+            if (vn.atlasTextures != null)
+            {
+                for (int i = 0; i < vn.atlasTextures.Length; i++)
+                {
+                    var tex = vn.atlasTextures[i];
+                    if (tex != null && !AssetDatabase.Contains(tex))
+                    {
+                        tex.name = vn.name + " Atlas " + i;
+                        AssetDatabase.AddObjectToAsset(tex, vn);
+                    }
+                }
+            }
+            Debug.Log($"[IOSBuildPrep][TMP] Pre-baked VN chars ok={ok} missingCount={(missing ?? "").Length}"
+                + (string.IsNullOrEmpty(missing) ? "" : " sample=" + missing.Substring(0, Math.Min(16, missing.Length))));
+            EditorUtility.SetDirty(vn);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[IOSBuildPrep][TMP] TryAddCharacters warning (dynamic fallback still active): " + e.Message);
+        }
+
+        // Ensure BeVietnamPro is TMP default font AND first fallback on TMP Settings.
+        typeof(TMP_Settings).GetField("m_defaultFontAsset", BF)?.SetValue(settings, vn);
+        var fb = typeof(TMP_Settings).GetField("m_fallbackFontAssets", BF)?.GetValue(settings) as List<TMP_FontAsset>
+                 ?? new List<TMP_FontAsset>();
+        fb.RemoveAll(f => f == null || f == vn);
+        fb.Insert(0, vn);
+        typeof(TMP_Settings).GetField("m_fallbackFontAssets", BF)?.SetValue(settings, fb);
+        EditorUtility.SetDirty(settings);
+
+        // Also wire BeVietnamPro fallback into EVERY TMP_FontAsset across Assets/ & Assets/AssetBundles/.
         int patched = 0;
         foreach (var guid in AssetDatabase.FindAssets("t:TMP_FontAsset"))
         {
@@ -129,72 +372,112 @@ public class IOSBuildPrep
                 var fa = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
                 if (fa == null || fa == vn) continue;
                 fa.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
-                if (!fa.fallbackFontAssetTable.Contains(vn))
-                {
-                    fa.fallbackFontAssetTable.Add(vn);
-                    EditorUtility.SetDirty(fa);
-                    patched++;
-                }
+                fa.fallbackFontAssetTable.RemoveAll(f => f == null || f == vn);
+                fa.fallbackFontAssetTable.Insert(0, vn);
+                EditorUtility.SetDirty(fa);
+                patched++;
             }
-            catch (System.Exception e)
-            { Debug.LogWarning("[IOSBuildPrep] font patch skip " + guid + ": " + e.Message); }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[IOSBuildPrep][TMP] font patch skip " + guid + ": " + e.Message);
+            }
         }
+
         AssetDatabase.SaveAssets();
-        Debug.Log($"[IOSBuildPrep] BeVietnamPro fallback assigned to {patched} TMP font assets");
-        return vn;
+
+        // Proof check after reload
+        var reloaded = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+        if (reloaded == null || reloaded.material == null || reloaded.atlasTexture == null)
+            throw new BuildFailedException("[IOSBuildPrep][TMP] Reload proof failed for BeVietnamPro-Regular SDF!");
+
+        Debug.Log($"[IOSBuildPrep][TMP] PROOF OK: default={TMP_Settings.defaultFontAsset?.name}, " +
+                  $"globalFallbacks={fb.Count}, patchedFonts={patched}, " +
+                  $"atlas={reloaded.atlasTexture.width}x{reloaded.atlasTexture.height}, shader={reloaded.material.shader?.name}");
+        return reloaded;
     }
 
-    // v8 root fix: shipped TMP Settings.asset / Default Style Sheet.asset
-    // carry AssetRipper DLL script GUIDs that do not bind to the ugui TMP
-    // package -> TMP_Settings.instance null in player -> every TMP text
-    // NREs in get_defaultStyleSheet. Recreate both assets with the real
-    // package scripts, default+fallback = Be Vietnam Pro, and PROVE it in
-    // the prep log. Throws (fails CI) if anything is still null.
-    private static void EnsureTmpSettingsAssets(TMP_FontAsset vn)
+    // ---------------- 3. FMOD Check ----------------
+    private static void VerifyFmodSettings()
     {
-        // v8e: TMP Settings + Default Style Sheet YAML in repo now carry
-        // the real ugui package script GUIDs (2705215a... / ab2114bd...),
-        // so TMP_Settings.instance loads. Prep only verifies + wires VN
-        // default/fallback; no asset recreation (that aborted batchmode).
-        var flags = System.Reflection.BindingFlags.Instance |
-                    System.Reflection.BindingFlags.NonPublic |
-                    System.Reflection.BindingFlags.Public;
-        var settings = TMP_Settings.instance;
-        Debug.Log("[IOSBuildPrep][TMP] instance=" + (settings != null)
-            + " styleSheet=" + (settings != null && TMP_Settings.defaultStyleSheet != null
-                ? TMP_Settings.defaultStyleSheet.name : "NULL"));
-        if (settings == null || TMP_Settings.defaultStyleSheet == null)
-            throw new BuildFailedException("[IOSBuildPrep][TMP] TMP Settings/style sheet still null");
-        if (vn == null) return;
-        typeof(TMP_Settings).GetField("m_defaultFontAsset", flags)?.SetValue(settings, vn);
-        var fb = typeof(TMP_Settings).GetField("m_fallbackFontAssets", flags)
-                     ?.GetValue(settings) as List<TMP_FontAsset> ?? new List<TMP_FontAsset>();
-        if (!fb.Contains(vn)) fb.Add(vn);
-        typeof(TMP_Settings).GetField("m_fallbackFontAssets", flags)?.SetValue(settings, fb);
-        EditorUtility.SetDirty(settings);
-        AssetDatabase.SaveAssets();
-        Debug.Log("[IOSBuildPrep][TMP] defaultFont=" + TMP_Settings.defaultFontAsset?.name
-            + " fallbacks=" + fb.Count + " proof OK");
-        if (TMP_Settings.defaultFontAsset != vn)
-            throw new BuildFailedException("[IOSBuildPrep][TMP] default font proof FAILED");
+        var fmod = Resources.Load<FMODUnity.Settings>("FMODStudioSettings");
+        if (fmod == null)
+        {
+            Debug.LogError("[IOSBuildPrep][FMOD] FMODStudioSettings failed to load! Check FMODUnity GUID remap.");
+        }
+        else
+        {
+            Debug.Log("[IOSBuildPrep][FMOD] OK: FMODStudioSettings loaded, AutomaticEventLoading="
+                + fmod.AutomaticEventLoading + " SourceBankPath=" + fmod.SourceBankPath);
+        }
     }
 
-    private static TMP_Style MakeTmpStyle(string name, string opening, string closing)
+    // ---------------- 4. Cheat Menu Gallery IDs ----------------
+    private static void ExportGalleryIdsForCheatMenu()
     {
-        var style = (TMP_Style)System.Activator.CreateInstance(typeof(TMP_Style));
-        var flags = System.Reflection.BindingFlags.Instance |
-                    System.Reflection.BindingFlags.NonPublic |
-                    System.Reflection.BindingFlags.Public;
-        void Set(string f, object v) => typeof(TMP_Style).GetField(f, flags)?.SetValue(style, v);
-        Set("m_Name", name);
-        Set("m_OpeningDefinition", opening);
-        Set("m_ClosingDefinition", closing);
-        typeof(TMP_Style).GetMethod("RefreshStyle", flags)?.Invoke(style, null);
-        return style;
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var guid in AssetDatabase.FindAssets("t:PPAchievementMeta"))
+        {
+            var meta = AssetDatabase.LoadAssetAtPath<PeepingHG2.Model.PPAchievementMeta>(AssetDatabase.GUIDToAssetPath(guid));
+            if (meta == null) continue;
+            if (meta.AllCgIds != null) foreach (var id in meta.AllCgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            if (meta.SpriteIds != null) foreach (var id in meta.SpriteIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            if (meta.CgIdsByActor != null)
+                foreach (var g in meta.CgIdsByActor)
+                    if (g?.CgIds != null) foreach (var id in g.CgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+        }
+        foreach (var guid in AssetDatabase.FindAssets("t:PPGalleryStoriesMeta"))
+        {
+            var meta = AssetDatabase.LoadAssetAtPath<PeepingHG2.Model.PPGalleryStoriesMeta>(AssetDatabase.GUIDToAssetPath(guid));
+            if (meta?.Entries == null) continue;
+            foreach (var e in meta.Entries) if (e != null && !string.IsNullOrEmpty(e.Id)) ids.Add(e.Id);
+        }
+        foreach (var guid in AssetDatabase.FindAssets("t:PPGameDesignConfig"))
+        {
+            var cfg = AssetDatabase.LoadAssetAtPath<PeepingHG2.Model.PPGameDesignConfig>(AssetDatabase.GUIDToAssetPath(guid));
+            if (cfg?.AllSkillsLearnedGalleryIds == null) continue;
+            foreach (var id in cfg.AllSkillsLearnedGalleryIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+        }
+        const string outPath = "Assets/Resources/cheatvn_gallery_ids.txt";
+        Directory.CreateDirectory("Assets/Resources");
+        File.WriteAllLines(outPath, ids);
+        AssetDatabase.ImportAsset(outPath);
+        Debug.Log($"[IOSBuildPrep][CheatVN] Exported {ids.Count} gallery IDs -> {outPath}");
     }
 
-    // ---------------- Addressables ----------------
-    private static void BuildAddressables()
+    // ---------------- 5. Missing-Script Audit ----------------
+    private static void VerifyKeyScenesMissingScripts()
+    {
+        foreach (var scenePath in new[]
+        {
+            "Assets/Main/Scenes/Logo.unity",
+            "Assets/Main/Scenes/MainMenu.unity",
+            "Assets/Main/Scenes/Credits.unity",
+            "Assets/Main/Scenes/Gallery.unity",
+            "Assets/Main/Scenes/Gameplays/GameplayCore.unity",
+        })
+        {
+            if (!File.Exists(scenePath)) continue;
+            try
+            {
+                var sc = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                int missing = 0;
+                foreach (var root in sc.GetRootGameObjects())
+                    foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                        missing += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
+                Debug.Log($"[IOSBuildPrep][SceneCheck] {scenePath}: missingScripts={missing}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[IOSBuildPrep][SceneCheck] {scenePath} skipped: {e.Message}");
+            }
+        }
+        // Re-open Logo cleanly
+        if (File.Exists("Assets/Main/Scenes/Logo.unity"))
+            EditorSceneManager.OpenScene("Assets/Main/Scenes/Logo.unity", OpenSceneMode.Single);
+    }
+
+    // ---------------- 6. Addressables ----------------
+    private static AddressableAssetSettings GetOrCreateAddressablesSettings()
     {
         var settings = AddressableAssetSettingsDefaultObject.Settings;
         if (settings == null)
@@ -206,15 +489,30 @@ public class IOSBuildPrep
             AddressableAssetSettingsDefaultObject.Settings = settings;
         }
         settings.BuildRemoteCatalog = false;
+        return settings;
+    }
 
-        // Original AssetReference GUID -> exported asset path (heuristic map).
+    private static void ConfigureAddressablesSkipWithPlayer()
+    {
+        var settings = GetOrCreateAddressablesSettings();
+        settings.BuildAddressablesWithPlayerBuild =
+            AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
+        EditorUtility.SetDirty(settings);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (reusing freshly built aa-ios-v9).");
+    }
+
+    private static void BuildAddressables()
+    {
+        var settings = GetOrCreateAddressablesSettings();
+
+        // Original AssetReference GUID -> exported asset path map.
         var guidLabels = new Dictionary<string, List<string>>();
         var mapPath = Path.Combine(Directory.GetCurrentDirectory(), "assetreference_guid_map.json");
         if (File.Exists(mapPath))
         {
             var json = File.ReadAllText(mapPath);
-            foreach (System.Text.RegularExpressions.Match m in
-                System.Text.RegularExpressions.Regex.Matches(json, "\"([0-9a-f]{32})\"\\s*:\\s*\"([^\"]+)\""))
+            foreach (Match m in Regex.Matches(json, "\"([0-9a-f]{32})\"\\s*:\\s*\"([^\"]+)\""))
             {
                 var assetPath = m.Groups[2].Value.Replace('\\', '/');
                 if (!guidLabels.TryGetValue(assetPath, out var list))
@@ -240,6 +538,7 @@ public class IOSBuildPrep
                 schema.UseAssetBundleCache = false;
                 schema.UseAssetBundleCrc = false;
 
+                var dirNorm = dir.Replace('\\', '/');
                 foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     if (file.EndsWith(".meta")) continue;
@@ -249,7 +548,7 @@ public class IOSBuildPrep
                     if (string.IsNullOrEmpty(guid)) continue;
                     var entry = settings.CreateOrMoveEntry(guid, group, false, false);
                     if (entry == null) continue;
-                    var rel = assetPath.Substring(dir.Replace('\\', '/').Length + 1);
+                    var rel = assetPath.Substring(dirNorm.Length + 1);
                     entry.address = rel.StartsWith("Main/") ? "Assets/" + rel : rel;
                     AddLabels(settings, entry, rel, assetPath);
                     if (guidLabels.TryGetValue(assetPath, out var gl))
@@ -259,11 +558,7 @@ public class IOSBuildPrep
             }
         }
 
-        // LocalizationSettings: Unity Localization loads it at runtime via
-        // Addressables key "LocalizationSettings". It lives outside
-        // Assets/AssetBundles, so without this entry SelectedLocale stays
-        // null and LocalizationService ctor throws during MainMenu build,
-        // leaving the leave-transition black overlay up forever.
+        // LocalizationSettings: exclude Assets/AddressableAssetsData/ to prevent duplicate null entry!
         var locGroup = settings.FindGroup("LocalizationSettings") ?? settings.CreateGroup(
             "LocalizationSettings", false, false, false, null,
             typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
@@ -273,18 +568,19 @@ public class IOSBuildPrep
         foreach (var locPath in Directory.GetFiles("Assets", "LocalizationSettings.asset", SearchOption.AllDirectories))
         {
             var lp = locPath.Replace('\\', '/');
+            if (lp.StartsWith("Assets/AddressableAssetsData/")) continue;
             var lguid = AssetDatabase.AssetPathToGUID(lp);
             if (string.IsNullOrEmpty(lguid)) continue;
             var lentry = settings.CreateOrMoveEntry(lguid, locGroup, false, false);
-            if (lentry == null) { Debug.LogWarning("[IOSBuildPrep] LocalizationSettings entry null (dup?): " + lp); continue; }
+            if (lentry == null)
+                throw new BuildFailedException("[IOSBuildPrep][AA] LocalizationSettings entry null: " + lp);
             lentry.address = "LocalizationSettings";
             lentry.SetLabel("LocalizationSettings", true, true);
             entries++;
-            Debug.Log("[IOSBuildPrep] LocalizationSettings entry: " + lp);
+            Debug.Log("[IOSBuildPrep][AA] LocalizationSettings entry OK: " + lp);
         }
 
-        // Scenes (Logo is in build settings; rest via Addressables).
-        // Glob ALL of Assets: Rin_Room_LaserGame lives outside Main/Scenes.
+        // All non-Logo scenes via Addressables.
         var sceneGroup = settings.FindGroup("Scenes") ?? settings.CreateGroup(
             "Scenes", false, false, false, null,
             typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
@@ -303,36 +599,55 @@ public class IOSBuildPrep
             entries++;
         }
 
-        EditorUtility.SetDirty(settings);
-        AssetDatabase.SaveAssets();
-        foreach (var probe in new[] { "English (en)", "UI_en" })
-            foreach (var g in settings.groups)
-                foreach (var e in g.entries)
-                    if (e.address.Contains(probe))
-                        Debug.Log("[IOSBuildPrep] probe " + probe + " address=" + e.address + " MainAssetType=" + e.MainAssetType);
-        Debug.Log($"[IOSBuildPrep] Addressables entries: {entries}, building player content...");
-        if (File.Exists("Assets/StreamingAssets/aa/catalog.bin"))
-        {
-            // Reuse v5 bundles: rebuilding Addressables with real URP
-            // package OOM-kills the runner deterministically.
-            Debug.Log("[IOSBuildPrep] reusing prebuilt aa/ bundles, skipping BuildPlayerContent");
-            settings.BuildAddressablesWithPlayerBuild =
-                AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
-            EditorUtility.SetDirty(settings);
-            AssetDatabase.SaveAssets();
-            return;
-        }
-        AddressableAssetSettings.BuildPlayerContent(out var result);
-        if (!string.IsNullOrEmpty(result.Error))
-            throw new BuildFailedException("[IOSBuildPrep] Addressables build failed: " + result.Error);
-        Debug.Log("[IOSBuildPrep] Addressables build OK: " + result.OutputPath);
-        // Player build would rebuild Addressables a second time
-        // (PrepareForPlayerbuild), doubling disk use and killing the
-        // runner with "No space left on device". Content is already built.
+        // Also include BeVietnamPro-Regular SDF in its own Local group if needed.
         settings.BuildAddressablesWithPlayerBuild =
             AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
         EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
+
+        foreach (var probe in new[] { "English (en)", "UI_en", "LocalizationSettings" })
+            foreach (var g in settings.groups)
+                foreach (var e in g.entries)
+                    if (e.address.Contains(probe))
+                        Debug.Log($"[IOSBuildPrep][AA] probe {probe}: addr={e.address} type={e.MainAssetType}");
+
+        Debug.Log($"[IOSBuildPrep][AA] Total entries={entries}, cleaning & building iOS content...");
+        AddressableAssetSettings.CleanPlayerContent(settings.ActivePlayerDataBuilder);
+        AddressableAssetSettings.BuildPlayerContent(out var result);
+        if (!string.IsNullOrEmpty(result.Error))
+            throw new BuildFailedException("[IOSBuildPrep][AA] Addressables build failed: " + result.Error);
+
+        // Copy output to Assets/StreamingAssets/aa so BuildPlayerOnly picks it up deterministically.
+        var builtDir = Path.GetDirectoryName(result.OutputPath);
+        const string dstDir = "Assets/StreamingAssets/aa";
+        if (!string.IsNullOrEmpty(builtDir) && Directory.Exists(builtDir))
+        {
+            if (Directory.Exists(dstDir)) Directory.Delete(dstDir, true);
+            CopyDirectory(builtDir, dstDir);
+        }
+        if (!File.Exists(Path.Combine(dstDir, "catalog.bin")) &&
+            !File.Exists(Path.Combine(dstDir, "catalog.json")))
+        {
+            // Some Addressables versions output into Library/com.unity.addressables/aa/iOS directly.
+            const string altDir = "Library/com.unity.addressables/aa/iOS";
+            if (Directory.Exists(altDir))
+            {
+                if (Directory.Exists(dstDir)) Directory.Delete(dstDir, true);
+                CopyDirectory(altDir, dstDir);
+            }
+        }
+        Debug.Log("[IOSBuildPrep][AA] Build OK: " + result.OutputPath
+            + " | catalog.bin=" + File.Exists(Path.Combine(dstDir, "catalog.bin"))
+            + " | catalog.json=" + File.Exists(Path.Combine(dstDir, "catalog.json")));
+    }
+
+    private static void CopyDirectory(string src, string dst)
+    {
+        Directory.CreateDirectory(dst);
+        foreach (var file in Directory.GetFiles(src))
+            File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), true);
+        foreach (var dir in Directory.GetDirectories(src))
+            CopyDirectory(dir, Path.Combine(dst, Path.GetFileName(dir)));
     }
 
     private static void AddLabels(AddressableAssetSettings settings,
@@ -341,11 +656,9 @@ public class IOSBuildPrep
         var fileName = Path.GetFileName(rel);
         var stem = Path.GetFileNameWithoutExtension(rel);
         var labels = new HashSet<string> { stem, fileName, rel };
-        // Every path suffix is a plausible original address/key.
         var parts = rel.Split('/');
         for (int i = 1; i < parts.Length; i++)
             labels.Add(string.Join("/", parts, i, parts.Length - i));
-        // Label-style keys used by game providers (SaveSettings, CGSettings...).
         var us = stem.IndexOf('_');
         if (us > 0) labels.Add(stem.Substring(0, us));
         if (stem.StartsWith("DialogueTree")) labels.Add("DialogueTrees");
@@ -357,19 +670,17 @@ public class IOSBuildPrep
             labels.Add("SceneLoad/" + fileName);
         if (rel.Contains("/Fonts/")) labels.Add("Fonts/" + fileName);
         if (assetPath.EndsWith(".mat")) labels.Add("Materials/" + fileName);
-        // Localization: EN slot carries Vietnamese.
+        // Localization: EN slot carries Vietnamese (preserve ALL locales + preload EN).
         if (rel.Contains("Tables_String/") && stem.EndsWith("_en"))
-        { labels.Add("Localization"); labels.Add("StringTable"); labels.Add("StringTable-en"); }
+        { labels.Add("Localization"); labels.Add("StringTable"); labels.Add("StringTable-en"); labels.Add("Locale-en"); labels.Add("Preload"); }
         if (rel.Contains("Tables_Asset/") && stem.EndsWith("_en"))
-        { labels.Add("Localization"); labels.Add("AssetTable"); labels.Add("AssetTable-en"); }
+        { labels.Add("Localization"); labels.Add("AssetTable"); labels.Add("AssetTable-en"); labels.Add("Locale-en"); labels.Add("Preload"); }
         if (rel.Contains("Locales/"))
         {
             labels.Add("Localization"); labels.Add("Locale");
-            var m = System.Text.RegularExpressions.Regex.Match(fileName, @"\(([a-zA-Z-]+)\)");
+            var m = Regex.Match(fileName, @"\(([a-zA-Z-]+)\)");
             if (m.Success) labels.Add("Locale-" + m.Groups[1].Value);
         }
-        if ((rel.Contains("Tables_String/") || rel.Contains("Tables_Asset/")) && stem.EndsWith("_en"))
-        { labels.Add("Locale-en"); labels.Add("Preload"); }
         if (rel.Contains("Tables_String/") && stem.Contains("Shared Data"))
         { labels.Add("Localization"); labels.Add("StringTable"); }
         foreach (var l in labels)

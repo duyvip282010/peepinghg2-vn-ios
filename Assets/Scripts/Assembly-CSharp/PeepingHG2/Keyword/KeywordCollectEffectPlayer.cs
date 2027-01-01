@@ -99,7 +99,7 @@ namespace PeepingHG2.Keyword
 			{
 				return dto.StartPositon;
 			}
-			RectTransformUtility.ScreenPointToWorldPointInRectangle(_collectEffectCanvas.transform as RectTransform, Mouse.current.position.ReadValue(), null, out var worldPoint);
+			RectTransformUtility.ScreenPointToWorldPointInRectangle(_collectEffectCanvas.transform as RectTransform, PPPointerUtil.GetPointerScreenPosition(), null, out var worldPoint);
 			return worldPoint;
 		}
 

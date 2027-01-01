@@ -162,7 +162,7 @@ namespace PeepingHG2.View.TouchGame
 			}
 			if (!m_ClimaxMode)
 			{
-				bool flag = Mouse.current != null && Mouse.current.leftButton.isPressed;
+				bool flag = PPPointerUtil.IsPrimaryPressed;
 				if (flag != m_IsPressed)
 				{
 					m_IsPressed = flag;

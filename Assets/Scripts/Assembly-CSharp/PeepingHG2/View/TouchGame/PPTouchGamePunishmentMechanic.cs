@@ -115,7 +115,7 @@ namespace PeepingHG2.View.TouchGame
 				m_TouchZoneCamera = ((componentInParent != null) ? componentInParent.worldCamera : null);
 			}
 			m_EscapeHintObject?.SetActive(value: false);
-			m_LastMousePosition = Mouse.current?.position.ReadValue() ?? Vector2.zero;
+			m_LastMousePosition = PPPointerUtil.GetPointerScreenPosition();
 		}
 
 		public override void OnTouchDown(int positionIndex)
@@ -191,7 +191,7 @@ namespace PeepingHG2.View.TouchGame
 			{
 				m_EscapeSlider.value = 0f;
 			}
-			m_LastMousePosition = Mouse.current?.position.ReadValue() ?? Vector2.zero;
+			m_LastMousePosition = PPPointerUtil.GetPointerScreenPosition();
 		}
 
 		private void UpdatePunishmentSfx()
@@ -243,11 +243,11 @@ namespace PeepingHG2.View.TouchGame
 
 		private void UpdateEscape(float deltaTime)
 		{
-			if (Mouse.current == null)
+			if (!PPPointerUtil.HasPointer)
 			{
 				return;
 			}
-			Vector2 vector = Mouse.current.position.ReadValue();
+			Vector2 vector = PPPointerUtil.GetPointerScreenPosition();
 			Vector2 vector2 = vector - m_LastMousePosition;
 			m_LastMousePosition = vector;
 			if (IsMouseInTouchZone(vector) && deltaTime > 0f)

@@ -22,7 +22,7 @@ MonoBehaviour:
   m_EnableRaycastTarget: 1
   m_GetFontFeaturesAtRuntime: 1
   m_missingGlyphCharacter: 0
-  m_ClearDynamicDataOnBuild: 1
+  m_ClearDynamicDataOnBuild: 0
   m_warningsDisabled: 0
   m_defaultFontAsset: {fileID: 11400000, guid: 23b80a6d606ddef469b664fddee7faef, type: 2}
   m_defaultFontAssetPath: Fonts & Materials/

@@ -86,9 +86,9 @@ namespace PeepingHG2.View
 
 		private void Update()
 		{
-			if (m_IsPointerInside && Mouse.current != null)
+			if (m_IsPointerInside && PPPointerUtil.HasPointer)
 			{
-				Vector2 vector = Mouse.current.position.ReadValue();
+				Vector2 vector = PPPointerUtil.GetPointerScreenPosition();
 				int hoverLink = TMP_TextUtilities.FindIntersectingLink(Text, vector, EventCamera);
 				SetHoverLink(hoverLink);
 			}

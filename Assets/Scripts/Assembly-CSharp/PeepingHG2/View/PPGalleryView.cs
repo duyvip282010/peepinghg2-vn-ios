@@ -102,6 +102,19 @@ namespace PeepingHG2.View
 			ShowModeSelectView();
 		}
 
+		public void RefreshCurrentViewFromCheat()
+		{
+			RefreshModeSelectBadges();
+			if (m_CurrentPage_Layer == PPGalleryPage.Folder)
+			{
+				ShowFolderView();
+			}
+			else if (m_CurrentPage_Layer == PPGalleryPage.Gallery && m_CurrentEntries != null)
+			{
+				RefreshGalleryPage();
+			}
+		}
+
 		private void ShowModeSelectView()
 		{
 			m_CurrentPage_Layer = PPGalleryPage.ModeSelect;

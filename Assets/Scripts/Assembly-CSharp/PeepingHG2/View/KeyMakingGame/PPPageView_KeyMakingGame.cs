@@ -196,16 +196,15 @@ namespace PeepingHG2.View.KeyMakingGame
 
 		private void HandleInput()
 		{
-			if (Mouse.current != null)
+			bool rightDown = Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+			bool rightUp = Mouse.current != null && Mouse.current.rightButton.wasReleasedThisFrame;
+			if (rightDown || PeepingHG2.CheatVN.IOSBootstrap.KeyMakingCheckPressed)
 			{
-				if ((Mouse.current.rightButton.wasPressedThisFrame || PeepingHG2.CheatVN.IOSBootstrap.KeyMakingCheckPressed))
-				{
-					StartChecking();
-				}
-				else if ((Mouse.current.rightButton.wasReleasedThisFrame || PeepingHG2.CheatVN.IOSBootstrap.KeyMakingCheckReleased))
-				{
-					StopChecking();
-				}
+				StartChecking();
+			}
+			else if (rightUp || PeepingHG2.CheatVN.IOSBootstrap.KeyMakingCheckReleased)
+			{
+				StopChecking();
 			}
 		}
 
@@ -332,7 +331,7 @@ namespace PeepingHG2.View.KeyMakingGame
 				}
 				localPoint += new Vector2(0f, m_SnapZoneOffset);
 			}
-			else if (Mouse.current == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(m_ToolLayer, (Mouse.current != null ? Mouse.current.position.ReadValue() : PeepingHG2.CheatVN.IOSBootstrap.PointerPosition), UiCam, out localPoint))
+			else if (!PPPointerUtil.HasPointer || !RectTransformUtility.ScreenPointToLocalPointInRectangle(m_ToolLayer, PPPointerUtil.GetPointerScreenPosition(), UiCam, out localPoint))
 			{
 				return;
 			}

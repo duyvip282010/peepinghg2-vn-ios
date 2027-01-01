@@ -74,11 +74,11 @@ namespace PeepingHG2.View
 			{
 				return false;
 			}
-			if (UnityEngine.Camera.main == null || Mouse.current == null)
+			if (UnityEngine.Camera.main == null || !PPPointerUtil.HasPointer)
 			{
 				return false;
 			}
-			Vector2 point = UnityEngine.Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+			Vector2 point = UnityEngine.Camera.main.ScreenToWorldPoint(PPPointerUtil.GetPointerScreenPosition());
 			Collider2D component = GetComponent<Collider2D>();
 			if (component == null)
 			{
@@ -93,7 +93,7 @@ namespace PeepingHG2.View
 			{
 				return;
 			}
-			Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+			Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(PPPointerUtil.GetEventOrPointerPosition(eventData));
 			Vector3 targetPos = vector;
 			if (m_SearchablePoints.Count > 0)
 			{

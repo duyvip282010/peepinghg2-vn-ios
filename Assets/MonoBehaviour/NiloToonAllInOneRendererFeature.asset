@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: -1192789725, guid: 62735e6eb0c14c2d456da53f7b3914ab, type: 3}
   m_Name: NiloToonAllInOneRendererFeature
   m_EditorClassIdentifier:
-  m_Active: 1
+  m_Active: 0
   settings:
     outlineSettings:
       ShouldRenderOutline: 1

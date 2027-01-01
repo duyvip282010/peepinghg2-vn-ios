@@ -251,6 +251,10 @@ namespace PeepingHG2.Manager
 			m_SceneFinder.TempActionView.Init(uILayerManager);
 			m_SceneFinder.HUDView.Init();
 			bool loadOnDemand = m_SceneFinder.DesignConfig != null && m_SceneFinder.DesignConfig.LoadSpineOnDemand;
+#if UNITY_IOS && !UNITY_EDITOR
+			// Keep native razor-sharp resolution while preventing iPhone 7 Plus (3GB RAM) OOM.
+			loadOnDemand = true;
+#endif
 			m_SceneFinder.DialoguePortraitView.Init(m_SceneFinder.SpineSkeletonSettingsMeta, loadOnDemand);
 			m_SceneFinder.CharacterCGView.Init(m_SceneFinder.CharacterCGSettingsMeta, loadOnDemand);
 			m_SceneFinder.DualCharacterCGView.Init(m_SceneFinder.CharacterCGSettingsMeta);

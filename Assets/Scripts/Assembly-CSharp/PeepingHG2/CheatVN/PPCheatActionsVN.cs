@@ -1,6 +1,6 @@
-// PeepingHG2 VN iOS — cheat actions (waves 1-7)
-// All calls go through the game's own public APIs found in decompiled C#.
-// No auto-submit: every action runs only from a tap in PPCheatMenuVN.
+// PeepingHG2 VN iOS — cheat actions (overhauled & verified against real game APIs).
+// Every call runs ONLY from a user tap in PPCheatMenuVN (never auto-mutates save).
+// Works across ALL scenes (Logo, MainMenu, Gallery, 1F_Hall) for gallery unlock!
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,6 +8,7 @@ using Common.Utilities;
 using PeepingHG2.Manager;
 using PeepingHG2.Model;
 using PeepingHG2.SaveSystem;
+using PeepingHG2.View;
 using UnityEngine;
 
 namespace PeepingHG2.CheatVN
@@ -21,45 +22,120 @@ public static class PPCheatActionsVN
     public static readonly string[] ActorIds =
         { "IoriSato", "RinNakano", "HimariKimura", "AnnShimizu", "IchikaTakahashi" };
 
-    // ---------- Wave 1: Gallery / CG / recollection ----------
-    // Single unlock store: SaveService_Gallery.UnlockedGalleryIds.
-    // All IDs are reachable anywhere via PPSceneFinder.AchievementMeta
-    // (AllCgIds + SpriteIds, auto-generated from gallery_stories_meta),
-    // so this works from gameplay/main menu, not only the gallery scene.
-    public static int UnlockAllGallery(bool markViewed = true)
-    {
-        var save = Singleton<PPRootApplication>.Instance?.GallerySave;
-        var meta = Finder?.AchievementMeta;
-        if (save == null || meta == null) return -1;
+    private const string GallerySnapshotKey = "cheatvn_gallery_snapshot";
+    private const int SafeMaxGold = 9999999;
 
-        var ids = new HashSet<string>();
-        foreach (var id in meta.AllCgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
-        foreach (var id in meta.SpriteIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
-        foreach (var g in meta.CgIdsByActor)
-            if (g?.CgIds != null)
-                foreach (var id in g.CgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
-        if (Finder.DesignConfig?.AllSkillsLearnedGalleryIds != null)
+    // ---------- 1. Gallery / CG / Sprite / Party ----------
+    // Collects IDs from EVERY available source so unlocking works on
+    // MainMenu, Gallery, AND gameplay (Finder is NULL outside 1F_Hall!).
+    public static int UnlockAllGallery(bool markViewed = true, out string detail)
+    {
+        detail = "";
+        var save = Singleton<PPRootApplication>.Instance?.GallerySave;
+        if (save == null)
+        {
+            detail = "Chưa khởi tạo dữ liệu lưu Gallery.";
+            return -1;
+        }
+
+        var ids = CollectAllGalleryIds();
+        if (ids.Count == 0)
+        {
+            detail = "Không tìm thấy danh sách ID Gallery.";
+            return -1;
+        }
+
+        SnapshotGalleryOnce(save);
+        var data = save.GetRecordData();
+        if (data.UnlockedGalleryIds == null) data.UnlockedGalleryIds = new List<string>();
+        if (data.ViewedGalleryIds == null) data.ViewedGalleryIds = new List<string>();
+
+        int before = data.UnlockedGalleryIds.Count;
+        bool viewedChanged = false;
+        if (markViewed)
+        {
+            var viewedSet = new HashSet<string>(data.ViewedGalleryIds);
+            foreach (var id in ids)
+            {
+                if (viewedSet.Add(id))
+                {
+                    data.ViewedGalleryIds.Add(id);
+                    viewedChanged = true;
+                }
+            }
+        }
+
+        save.UnlockGalleries(ids); // dedups, saves, fires OnGalleryUpdated
+        if (viewedChanged || data.UnlockedGalleryIds.Count == before)
+        {
+            save.Save();
+        }
+
+        // Refresh Gallery UI immediately if the user is inside the Gallery scene.
+        try { Singleton<PPGalleryView>.Instance?.RefreshCurrentViewFromCheat(); }
+        catch (Exception e) { Debug.LogWarning("[CheatVN] Gallery refresh skipped: " + e.Message); }
+
+        int added = Math.Max(0, data.UnlockedGalleryIds.Count - before);
+        detail = $"Tổng {data.UnlockedGalleryIds.Count}/{ids.Count} mục đã mở.";
+        return added;
+    }
+
+    public static int UnlockAllGallery(bool markViewed = true) => UnlockAllGallery(markViewed, out _);
+
+    private static HashSet<string> CollectAllGalleryIds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+
+        void AddMeta(PPAchievementMeta meta)
+        {
+            if (meta == null) return;
+            if (meta.AllCgIds != null)
+                foreach (var id in meta.AllCgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            if (meta.SpriteIds != null)
+                foreach (var id in meta.SpriteIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            if (meta.CgIdsByActor != null)
+                foreach (var g in meta.CgIdsByActor)
+                    if (g?.CgIds != null)
+                        foreach (var id in g.CgIds) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+        }
+
+        // 1) Gameplay Finder references
+        AddMeta(Finder?.AchievementMeta);
+        if (Finder?.DesignConfig?.AllSkillsLearnedGalleryIds != null)
             foreach (var id in Finder.DesignConfig.AllSkillsLearnedGalleryIds)
                 if (!string.IsNullOrEmpty(id)) ids.Add(id);
 
-        SnapshotGalleryOnce(save); // reversible: keep pre-cheat state
-        var data = save.GetRecordData();
-        if (markViewed)
-            foreach (var id in ids)
-                if (!data.ViewedGalleryIds.Contains(id)) data.ViewedGalleryIds.Add(id);
-        int before = data.UnlockedGalleryIds.Count;
-        save.UnlockGalleries(ids); // dedups, saves, fires OnGalleryUpdated
-        save.Save();
-        return data.UnlockedGalleryIds.Count - before;
+        // 2) Any loaded meta in memory (Gallery scene loads PPGalleryStoriesMeta directly)
+        foreach (var meta in Resources.FindObjectsOfTypeAll<PPAchievementMeta>())
+            AddMeta(meta);
+        foreach (var stories in Resources.FindObjectsOfTypeAll<PPGalleryStoriesMeta>())
+        {
+            if (stories?.Entries == null) continue;
+            foreach (var e in stories.Entries)
+                if (e != null && !string.IsNullOrEmpty(e.Id)) ids.Add(e.Id);
+        }
+
+        // 3) Build-time exported complete ID list (works on Logo / MainMenu / anywhere!)
+        var txt = Resources.Load<TextAsset>("cheatvn_gallery_ids");
+        if (txt != null && !string.IsNullOrEmpty(txt.text))
+        {
+            foreach (var line in txt.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var id = line.Trim();
+                if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            }
+        }
+        return ids;
     }
 
-    private const string GallerySnapshotKey = "cheatvn_gallery_snapshot";
     private static void SnapshotGalleryOnce(SaveService_Gallery save)
     {
         if (PlayerPrefs.HasKey(GallerySnapshotKey)) return;
         var d = save.GetRecordData();
+        var unlocked = d.UnlockedGalleryIds ?? new List<string>();
+        var viewed = d.ViewedGalleryIds ?? new List<string>();
         PlayerPrefs.SetString(GallerySnapshotKey,
-            string.Join("\n", d.UnlockedGalleryIds) + "\u0001" + string.Join("\n", d.ViewedGalleryIds));
+            string.Join("\n", unlocked) + "\u0001" + string.Join("\n", viewed));
         PlayerPrefs.Save();
     }
 
@@ -74,135 +150,217 @@ public static class PPCheatActionsVN
         save.Save();
         PlayerPrefs.DeleteKey(GallerySnapshotKey);
         PlayerPrefs.Save();
+        try { Singleton<PPGalleryView>.Instance?.RefreshCurrentViewFromCheat(); } catch { }
         return true;
     }
+
     private static List<string> SplitLines(string s) =>
         string.IsNullOrEmpty(s) ? new List<string>()
         : s.Split('\n').Where(x => !string.IsNullOrEmpty(x)).ToList();
 
-    // ---------- Wave 2: Max money / rank / per-character values ----------
-    // No affection stat exists. Per-character progression =
-    // CharacterHornyValues (unbounded dict, display max 100),
-    // Rin shame value 0-100, cloze-note favorability (derived).
-    public static void MaxMoneyAndRank()
+    // ---------- 2. Max money / rank / per-character stats ----------
+    public static bool MaxMoneyAndRank()
     {
-        var gm = App?.GameManager; if (gm == null) return;
-        gm.UpdateGold(999999);
-        gm.AddWorkPerformance(999999); // PromoteIfReached -> Boss, fires events
+        var gm = App?.GameManager;
+        if (gm == null) return false;
+        int needGold = SafeMaxGold - gm.CurrentGold;
+        if (needGold > 0) gm.UpdateGold(needGold);
+        if (gm.CurrentWorkState != PPWorkState.Boss)
+            gm.AddWorkPerformance(999999);
+        return true;
     }
 
-    public static void MaxCharacterValues()
+    public static bool MaxCharacterValues()
     {
-        var gm = App?.GameManager; if (gm == null) return;
+        var gm = App?.GameManager;
+        if (gm == null) return false;
         foreach (var actor in ActorIds)
         {
             int cur = gm.GetHornyValue(actor);
             if (cur < 100) gm.AddHornyValue(actor, 100 - cur);
         }
-        App.KeywordManager?.SetShameValue(0); // Rin, clamped 0-100 by game
+        App.KeywordManager?.SetShameValue(0); // Rin, clamped 0-100 & auto-unlocks display
+        return true;
     }
 
     public static int UnlockAllKeywords()
     {
-        var km = App?.KeywordManager; if (km?.KeywordsDic == null) return -1;
+        var km = App?.KeywordManager;
+        if (km?.KeywordsDic == null) return -1;
         int n = 0;
         foreach (var id in km.KeywordsDic.Keys.ToList())
-            if (!km.HasCompletedKeyId(id)) { km.AddKeyword(id, notify: false); n++; }
+        {
+            if (!km.HasCompletedKeyId(id))
+            {
+                km.AddKeyword(id, notify: false);
+                n++;
+            }
+        }
         return n;
     }
 
-    // ---------- Wave 3: Time — no day counter, weekday cycles Mon-Sun ----------
-    // No energy/action points exist; time slots are the only economy.
+    // ---------- 3. Time ----------
     public static bool AdvanceSlot() => App?.GameTimeManager?.AdvanceTime(ignoreGate: true) ?? false;
     public static bool AdvanceDay() => App?.GameTimeManager?.AdvanceWeekday(ignoreGate: true) ?? false;
-    public static void JumpTo(PPWeekday day, PPTimeOfDay slot) =>
-        App?.GameTimeManager?.JumpTo(day, slot);
-
-    // ---------- Wave 4: Routes / endings ----------
-    // No ending system in code: 4 parallel routes (Main/Iori/Rin/Himari)
-    // gated by event/condition IDs. Blindly adding ALL conditions is
-    // unsafe (satisfies SkipConditions -> stories permanently skipped),
-    // so this wave = targeted event jump only, chosen by the player.
-    public static void JumpToEvent(string eventId)
+    public static bool JumpTo(PPWeekday day, PPTimeOfDay slot)
     {
-        if (string.IsNullOrWhiteSpace(eventId)) return;
-        App?.StoryManager?.UpdateCurrentStoryModelByEventId(eventId.Trim());
-    }
-    public static void AddCondition(string conditionId)
-    {
-        if (string.IsNullOrWhiteSpace(conditionId)) return;
-        App?.StoryManager?.AddCompletedConditionId(conditionId.Trim());
+        if (App?.GameTimeManager == null) return false;
+        App.GameTimeManager.JumpTo(day, slot);
+        return true;
     }
 
-    // ---------- Wave 5: Items + skills ----------
+    // ---------- 4. Routes / Events / Conditions ----------
+    public static bool JumpToEvent(string eventId)
+    {
+        if (App?.StoryManager == null || string.IsNullOrWhiteSpace(eventId)) return false;
+        App.StoryManager.UpdateCurrentStoryModelByEventId(eventId.Trim());
+        return true;
+    }
+
+    public static bool AddCondition(string conditionId)
+    {
+        if (App?.StoryManager == null || string.IsNullOrWhiteSpace(conditionId)) return false;
+        App.StoryManager.AddCompletedConditionId(conditionId.Trim());
+        return true;
+    }
+
+    // ---------- 5. Items + Skills ----------
     public static int GiveAllItems(int countEach = 1)
     {
-        var gm = App?.GameManager; if (gm?.ItemList == null) return -1;
+        var gm = App?.GameManager;
+        if (gm?.ItemList == null) return -1;
         int n = 0;
         foreach (var item in gm.ItemList)
+        {
+            if (item == null || string.IsNullOrEmpty(item.ItemId)) continue;
             for (int i = 0; i < countEach; i++)
-                if (gm.AddItem(item.ItemId)) n++; // bypasses price/rank/sold-out
+                if (gm.AddItem(item.ItemId)) n++;
+        }
         return n;
     }
 
     public static int LearnAllSkills()
     {
-        var app = App; if (app?.SkillManager == null) return -1;
-        app.GameManager.UpdateGold(999999);
+        var app = App;
+        if (app?.SkillManager == null || app.GameManager == null || app.StoryManager == null)
+            return -1;
+
+        int needGold = SafeMaxGold - app.GameManager.CurrentGold;
+        if (needGold > 0) app.GameManager.UpdateGold(needGold);
+
         foreach (var s in app.SkillManager.Skills)
-            if (s.RequireConditionIds != null)
-                foreach (var c in s.RequireConditionIds)
+        {
+            if (s?.RequireConditionIds == null) continue;
+            foreach (var c in s.RequireConditionIds)
+            {
+                if (string.IsNullOrEmpty(c)) continue;
+                // Handle dynamic condition prefixes properly (matches PPStoryManager.HasCompletedConditionId).
+                if (c.StartsWith("item_"))
+                {
+                    if (!app.GameManager.HasItemInBag(c)) app.GameManager.AddItem(c);
+                }
+                else if (c.StartsWith("work_"))
+                {
+                    if (app.GameManager.CurrentWorkState != PPWorkState.Boss)
+                        app.GameManager.AddWorkPerformance(999999);
+                }
+                else if (c.StartsWith("Key_"))
+                {
+                    if (app.KeywordManager != null && !app.KeywordManager.HasCompletedKeyId(c))
+                        app.KeywordManager.AddKeyword(c, notify: false);
+                }
+                else
+                {
                     app.StoryManager.AddCompletedConditionId(c);
+                }
+            }
+        }
+
         int guard = 0;
-        while (!app.SkillManager.AreAllSkillsLearned() && guard++ < 50)
+        while (!app.SkillManager.AreAllSkillsLearned() && guard++ < 60)
+        {
+            bool learnedAny = false;
             foreach (var s in app.SkillManager.Skills)
-                if (app.SkillManager.CanLearn(s.SkillId))
-                    app.SkillManager.Learn(s.SkillId); // keeps condition/gallery side effects
+            {
+                if (s != null && app.SkillManager.CanLearn(s.SkillId))
+                {
+                    if (app.SkillManager.Learn(s.SkillId)) learnedAny = true;
+                }
+            }
+            if (!learnedAny) break;
+        }
+        app.SkillManager.UnlockAllSkillsLearnedGalleries();
         return app.SkillManager.LearnedSkillIds.Count;
     }
 
-    // ---------- Wave 6: Dialogue fast-forward + game speed ----------
-    // Built-in: DialoguePlaybackMode.Fast = 4x typewriter, 0.1s/line,
-    // applies to unread lines too, options still stop for choice.
-    // Speed cheat 1-12x stacks via Time.timeScale; applier is
-    // PPCheatCodeListener.UpdateSpeedCheat gated by EnableInGameCheat,
-    // so the iOS build must keep that component alive (see notes).
-    public static void SetFastDialogue(bool on) =>
-        Core?.SetDialoguePlaybackMode(on ? DialoguePlaybackMode.Fast : DialoguePlaybackMode.Manual);
-    public static void SetAutoDialogue(bool on) =>
-        Core?.SetDialoguePlaybackMode(on ? DialoguePlaybackMode.Auto : DialoguePlaybackMode.Manual);
-    public static void SetGameSpeed(bool on, float scale) => Core?.SetGameSpeedCheat(on, scale);
-    public static void SetStorySpeed(bool on, float scale) => Core?.SetStorySpeedCheat(on, scale);
+    // ---------- 6. Dialogue fast-forward + speed ----------
+    public static bool SetFastDialogue(bool on)
+    {
+        if (Core == null) return false;
+        Core.SetDialoguePlaybackMode(on ? DialoguePlaybackMode.Fast : DialoguePlaybackMode.Manual);
+        return true;
+    }
+    public static bool SetAutoDialogue(bool on)
+    {
+        if (Core == null) return false;
+        Core.SetDialoguePlaybackMode(on ? DialoguePlaybackMode.Auto : DialoguePlaybackMode.Manual);
+        return true;
+    }
+    public static bool SetGameSpeed(bool on, float scale)
+    {
+        if (Core == null) return false;
+        Core.SetGameSpeedCheat(on, scale);
+        return true;
+    }
+    public static bool SetStorySpeed(bool on, float scale)
+    {
+        if (Core == null) return false;
+        Core.SetStorySpeedCheat(on, scale);
+        return true;
+    }
     public static bool SkipCurrentStory()
     {
         var app = App;
-        if (app == null || !app.CanSkipCurrentStory) return false; // monitor stories only in vanilla
+        if (app == null || !app.CanSkipCurrentStory) return false;
         app.SkipCurrentStory();
         return true;
     }
 
-    // ---------- Wave 7: Export / import save via clipboard ----------
-    // JSON-native: PPProgressSnapshotSerializer + ApplySnapshot already exist.
-    public static bool ExportSaveToClipboard()
+    // ---------- 7. Save export / import ----------
+    public static bool ExportSaveToClipboard(out string err)
     {
-        var slm = App?.SaveLoadManager; if (slm == null) return false;
-        var data = slm.CaptureSnapshot();
-        if (data == null) return false;
-        GUIUtility.systemCopyBuffer = PPProgressSnapshotSerializer.ToJson(data);
-        return true;
+        err = "";
+        try
+        {
+            var slm = App?.SaveLoadManager;
+            if (slm == null) { err = "Cần vào trong game (không ở menu chính)."; return false; }
+            var data = slm.CaptureSnapshot();
+            if (data == null) { err = "Chưa có dữ liệu save để xuất."; return false; }
+            GUIUtility.systemCopyBuffer = PPProgressSnapshotSerializer.ToJson(data);
+            return true;
+        }
+        catch (Exception e) { err = e.Message; return false; }
     }
 
-    public static bool ImportSaveFromClipboard()
+    public static bool ImportSaveFromClipboard(out string err)
     {
-        var app = App; if (app?.SaveLoadManager == null) return false;
-        if (app.IsDialogueRunning || !app.CanReloadGameplayScene) return false;
-        var data = PPProgressSnapshotSerializer.FromJson(GUIUtility.systemCopyBuffer);
-        if (data == null) return false;
-        // Validator deletes pre-1.0.0 saves; stamp current version.
-        if (string.IsNullOrEmpty(data.SaveGameVersion)) data.SaveGameVersion = "1.0.0";
-        app.SaveLoadManager.ApplySnapshot(data);
-        app.ReloadGameplayScene();
-        return true;
+        err = "";
+        try
+        {
+            var app = App;
+            if (app?.SaveLoadManager == null) { err = "Cần vào trong game (không ở menu chính)."; return false; }
+            if (app.IsDialogueRunning || !app.CanReloadGameplayScene)
+            { err = "Không thể nạp save khi đang hội thoại hoặc chuyển cảnh."; return false; }
+            var raw = GUIUtility.systemCopyBuffer;
+            if (string.IsNullOrWhiteSpace(raw)) { err = "Clipboard đang trống."; return false; }
+            var data = PPProgressSnapshotSerializer.FromJson(raw);
+            if (data == null) { err = "Nội dung clipboard không phải save hợp lệ."; return false; }
+            if (string.IsNullOrEmpty(data.SaveGameVersion)) data.SaveGameVersion = Application.version;
+            app.SaveLoadManager.ApplySnapshot(data);
+            app.ReloadGameplayScene();
+            return true;
+        }
+        catch (Exception e) { err = e.Message; return false; }
     }
 }
 }

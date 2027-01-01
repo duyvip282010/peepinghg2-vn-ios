@@ -1,16 +1,31 @@
-# PeepingHG2 VN iOS — unsigned IPA (TrollStore, iPhone 7 Plus iOS 15)
-# REPO PRIVATE — contains original game assets. Never make public.
-# Large assets (Assets/AssetBundles + StreamingAssets banks, ~2.8GB) are NOT
-# in git: they ship as split tar parts on the "assets-v1" release and are
-# reassembled here. Git carries code/settings/small assets only.
-# Secrets: UNITY_LICENSE (ulf contents), UNITY_EMAIL, UNITY_PASSWORD.
+# PeepingHG2 VN iOS — Clean A-Z Unsigned IPA Build (TrollStore, iPhone 7 Plus+ iOS 15+)
+# Architecture:
+#   1) Resolve real UPM packages (URP 17.2.0, ugui 2.0.0, Localization 1.5.14, Addressables 2.7.3)
+#   2) Remap ALL AssetRipper DLL m_Script GUIDs across git repo + assets-v1 (--strict, 0 dangling)
+#      and fix case-insensitive filename collisions in Assets/AssetBundles
+#   3) Rebuild clean iOS Addressables (aa-ios-v9) in its own Unity process (no OOM, no stale v5 aa/)
+#   4) Export Xcode project (IL2CPP ARM64, iOS 15.0, BeVietnamPro SDF baked + Vietnamese fallbacks)
+#   5) Build unsigned arm64 IPA on macOS 15 + Xcode 16, compress < 2 GiB, upload to release
 name: Build iOS IPA (unsigned, TrollStore)
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README*.md'
+      - '.github/workflows/upload-*.yml'
+      - '.github/workflows/package-*.yml'
   workflow_dispatch:
+    inputs:
+      rebuild_aa:
+        description: 'Force rebuild Addressables bundles (aa-ios-v9)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 concurrency:
   group: build-ios-${{ github.ref }}
@@ -19,6 +34,8 @@ concurrency:
 env:
   UNITY_VERSION: 6000.2.7f2
   BUILD_NAME: PeepingHG2VN
+  AA_RELEASE_TAG: aa-ios-v9
+  IPA_RELEASE_TAG: fmod-ipa-v9
 
 jobs:
   export-xcode:
@@ -31,20 +48,20 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Free disk space + swap
+      - name: Free disk space + swap (12G)
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
                       /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" \
                       /opt/hostedtoolcache /usr/local/share/powershell \
-                      /opt/microsoft /usr/share/swift /usr/local/lib/node_modules \
-                      /usr/share/miniconda /opt/az /usr/local/aws-cli || true
+                      /usr/microsoft /usr/share/swift /usr/local/lib/node_modules \
+                      /usr/share/miniconda /opt/az /usr/local/aws-cli \
+                      /usr/local/share/chromium /usr/local/julia* || true
           sudo docker image prune -af || true
-          sudo rm -rf /usr/share/swift /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft /usr/share/miniconda /usr/local/aws-cli /usr/share/az* /opt/az /usr/local/julia* /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/Python /opt/hostedtoolcache/node || true
           sudo apt-get clean || true
           df -h /
-          (sudo fallocate -l 8G /swapfile2 && sudo chmod 600 /swapfile2 \
+          (sudo fallocate -l 12G /swapfile2 && sudo chmod 600 /swapfile2 \
             && sudo mkswap /swapfile2 && sudo swapon /swapfile2) \
-            || echo "::warning::no extra swap"
+            || echo "::warning::could not add 12G swapfile"
           free -h
 
       - name: Download large assets (release assets-v1, split tar)
@@ -54,31 +71,20 @@ jobs:
           mkdir -p /tmp/assets
           gh release download assets-v1 --repo "$GITHUB_REPOSITORY" \
             --pattern 'assets.tar.part-*' --dir /tmp/assets
-          ls -lh /tmp/assets
           cat /tmp/assets/assets.tar.part-* | tar -xf - -C .
           rm -rf /tmp/assets
           du -sh Assets/AssetBundles Assets/StreamingAssets
           df -h /
 
-      - name: Cache Unity Library
+      - name: Restore Unity Library cache
         uses: actions/cache/restore@v4
         with:
           path: Library
-          key: Library-iOS-${{ env.UNITY_VERSION }}-52892809219
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-iOS-${{ env.UNITY_VERSION }}-
 
-      - name: Reuse v5 Addressables bundles (aa/)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download fmod-ipa-v5 --repo "$GITHUB_REPOSITORY" \
-            --pattern 'PeepingHG2VN-v5.ipa' --dir /tmp/v5
-          mkdir -p Assets/StreamingAssets/aa
-          unzip -o -q /tmp/v5/PeepingHG2VN-v5.ipa 'Payload/*.app/Data/Raw/aa/*' -d /tmp/v5x
-          cp -r /tmp/v5x/Payload/*.app/Data/Raw/aa/. Assets/StreamingAssets/aa/
-          ls Assets/StreamingAssets/aa | head; du -sh Assets/StreamingAssets/aa
-          rm -rf /tmp/v5 /tmp/v5x
-
-      - name: Build iOS (export Xcode project)
+      - name: Resolve UPM packages & export script GUIDs
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -91,12 +97,106 @@ jobs:
           buildName: ${{ env.BUILD_NAME }}
           buildsPath: build
           versioning: None
-          buildMethod: IOSBuild.Build
-          dockerMemoryLimit: 15g
+          buildMethod: IOSBuild.ResolveOnly
+          dockerMemoryLimit: 16g
           dockerCpuLimit: 2
           customParameters: -job-worker-count 1
 
+      - name: Remap ALL AssetRipper DLL GUIDs + fix case collisions (STRICT)
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" Assets Packages ProjectSettings unity_pkgs_export Library 2>/dev/null || true
+          python3 Tools/remap_guids.py \
+            --package-roots Assets/Plugins/FMOD unity_pkgs_export \
+            --scan-dirs Assets ProjectSettings \
+            --fix-case \
+            --strict
+          rm -rf unity_pkgs_export
+          df -h /
 
+      - name: Check cached clean Addressables release (${{ env.AA_RELEASE_TAG }})
+        id: aa_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FORCE="${{ github.event.inputs.rebuild_aa }}"
+          if [ "$FORCE" = "true" ]; then
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' 2>/dev/null | grep -q '^aa-ios-v9\.tar\.part-'; then
+            echo "Found $AA_RELEASE_TAG release parts — downloading..."
+            mkdir -p /tmp/aa_dl Assets/StreamingAssets/aa
+            gh release download "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'aa-ios-v9.tar.part-*' --dir /tmp/aa_dl
+            cat /tmp/aa_dl/aa-ios-v9.tar.part-* | tar -xf - -C Assets/StreamingAssets/aa
+            rm -rf /tmp/aa_dl
+            ls -la Assets/StreamingAssets/aa | head -n 20
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "No $AA_RELEASE_TAG release yet — will build clean Addressables!"
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build clean iOS Addressables (separate Unity process)
+        if: steps.aa_check.outputs.need_build == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: iOS
+          buildName: ${{ env.BUILD_NAME }}
+          buildsPath: build
+          versioning: None
+          buildMethod: IOSBuild.BuildAddressablesOnly
+          dockerMemoryLimit: 18g
+          dockerCpuLimit: 2
+          customParameters: -job-worker-count 1
+
+      - name: Upload clean Addressables release (${{ env.AA_RELEASE_TAG }})
+        if: steps.aa_check.outputs.need_build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" Assets/StreamingAssets/aa 2>/dev/null || true
+          test -f Assets/StreamingAssets/aa/catalog.bin -o -f Assets/StreamingAssets/aa/catalog.json \
+            || { echo "::error::Addressables catalog missing!"; ls -la Assets/StreamingAssets/aa; exit 1; }
+          du -sh Assets/StreamingAssets/aa
+          rm -rf /tmp/aa_up && mkdir -p /tmp/aa_up
+          tar -cf - -C Assets/StreamingAssets/aa . | split -b 900m - /tmp/aa_up/aa-ios-v9.tar.part-
+          ls -lh /tmp/aa_up
+          if ! gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Clean iOS Addressables v9 (URP 17.2 + Localization 1.5.14 + BeVietnamPro)" \
+              --notes "Freshly built iOS Addressables matching remapped GUIDs & UPM packages." \
+              --prerelease
+          fi
+          gh release upload "$AA_RELEASE_TAG" /tmp/aa_up/aa-ios-v9.tar.part-* \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          rm -rf /tmp/aa_up
+          df -h /
+
+      - name: Export Xcode project (BuildPlayerOnly)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: iOS
+          buildName: ${{ env.BUILD_NAME }}
+          buildsPath: build
+          versioning: None
+          buildMethod: IOSBuild.BuildPlayerOnly
+          dockerMemoryLimit: 18g
+          dockerCpuLimit: 2
+          customParameters: -job-worker-count 1
 
       - name: Verify Xcode project
         run: |
@@ -111,21 +211,21 @@ jobs:
           name: xcode-project
           path: build/iOS
           retention-days: 1
-          compression-level: 1
+          compression-level: 4
           if-no-files-found: error
 
-      - name: Free disk before cache save
+      - name: Cleanup build dir before cache save
         if: always()
         run: |
-          rm -rf build || true
+          sudo rm -rf build unity_pkgs_export || true
           df -h /
 
-      - name: Save Unity Library cache (always)
-        if: always()
+      - name: Save Unity Library cache (only on success)
+        if: success()
         uses: actions/cache/save@v4
         with:
           path: Library
-          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ github.run_id }}
+          key: Library-iOS-${{ env.UNITY_VERSION }}-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ github.run_id }}
 
   build-ipa:
     name: Build unsigned IPA (Xcode, macOS)
@@ -134,38 +234,45 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
       - name: Download Xcode project
         uses: actions/download-artifact@v4
         with:
           name: xcode-project
           path: xcode-project
 
-      - name: Inject platform_ios.mm into Xcode project
+      - name: Ensure FMOD platform_ios.mm in Xcode project (no duplicate)
         run: |
           PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
           PROJ_DIR="$(dirname "$PROJ")"
-          if ! grep -q platform_ios.mm "$PROJ/project.pbxproj"; then
+          if ! grep -q "platform_ios.mm" "$PROJ/project.pbxproj"; then
+            echo "Injecting platform_ios.mm into $PROJ..."
             cp Assets/Plugins/FMOD/platform_ios.mm "$PROJ_DIR/Libraries/platform_ios.mm"
             python3 - "$PROJ/project.pbxproj" <<'PY'
           import sys
-          p=sys.argv[1]; s=open(p).read()
-          BF='AA11BB22CC33DD44EE55FF66'; FR='AA11BB22CC33DD44EE55FF77'
-          s=s.replace('/* Begin PBXBuildFile section */',
-            '/* Begin PBXBuildFile section */\n\t\t%s /* platform_ios.mm in Sources */ = {isa = PBXBuildFile; fileRef = %s /* platform_ios.mm */; };'%(BF,FR),1)
-          s=s.replace('/* Begin PBXFileReference section */',
-            '/* Begin PBXFileReference section */\n\t\t%s /* platform_ios.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = platform_ios.mm; path = Libraries/platform_ios.mm; sourceTree = SOURCE_ROOT; };'%FR,1)
-          idx=s.find('LifeCycleListener.mm in Sources */,')
-          assert idx>0
-          line_end=s.find('\n',idx)
-          s=s[:line_end+1]+'\t\t\t\t%s /* platform_ios.mm in Sources */,\n'%BF+s[line_end+1:]
-          open(p,'w').write(s); print('patched')
+          p = sys.argv[1]
+          s = open(p).read()
+          BF, FR = 'AA11BB22CC33DD44EE55FF66', 'AA11BB22CC33DD44EE55FF77'
+          s = s.replace('/* Begin PBXBuildFile section */',
+              f'/* Begin PBXBuildFile section */\n\t\t{BF} /* platform_ios.mm in Sources */ = {{isa = PBXBuildFile; fileRef = {FR} /* platform_ios.mm */; }};', 1)
+          s = s.replace('/* Begin PBXFileReference section */',
+              f'/* Begin PBXFileReference section */\n\t\t{FR} /* platform_ios.mm */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = platform_ios.mm; path = Libraries/platform_ios.mm; sourceTree = SOURCE_ROOT; }};', 1)
+          idx = s.find('LifeCycleListener.mm in Sources */,')
+          assert idx > 0, 'LifeCycleListener.mm not found in pbxproj'
+          line_end = s.find('\n', idx)
+          s = s[:line_end+1] + f'\t\t\t\t{BF} /* platform_ios.mm in Sources */,\n' + s[line_end+1:]
+          open(p, 'w').write(s)
+          print('patched platform_ios.mm')
           PY
+          else
+            echo "platform_ios.mm already included by Unity."
           fi
-          grep -c platform_ios.mm "$PROJ/project.pbxproj"
+          grep -c "platform_ios.mm" "$PROJ/project.pbxproj"
 
       - name: Select Xcode 16.x
         run: |
-          ls -d /Applications/Xcode*.app || true
           for v in 16.4 16.3 16.2 16.1 16.0; do
             if [ -d "/Applications/Xcode_${v}.app" ]; then
               sudo xcode-select -s "/Applications/Xcode_${v}.app"; break
@@ -177,7 +284,7 @@ jobs:
         run: |
           set -o pipefail
           PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
-          if [ -z "$PROJ" ]; then echo "::error::no xcodeproj"; find xcode-project -maxdepth 3 | head -50; exit 1; fi
+          if [ -z "$PROJ" ]; then echo "::error::no xcodeproj"; exit 1; fi
           PROJ_DIR="$(dirname "$PROJ")"
           if [ -f "$PROJ_DIR/Podfile" ]; then (cd "$PROJ_DIR" && pod install); fi
           if [ -d "$PROJ_DIR/Unity-iPhone.xcworkspace" ]; then
@@ -193,28 +300,58 @@ jobs:
             CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             build 2>&1 | tee xcodebuild.log
 
-      - name: Package IPA
+      - name: Package IPA (compressed < 2 GiB for GitHub Release)
         run: |
           APP="$(find DerivedData/Build/Products -maxdepth 2 -name '*.app' -print -quit)"
           if [ -z "$APP" ]; then echo "::error::no .app"; exit 1; fi
           rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
           mkdir -p Payload && cp -R "$APP" Payload/
-          IPA="${BUILD_NAME}-unsigned.ipa"
-          zip -0 -qry "$IPA" Payload
+          IPA="${BUILD_NAME}-v9.ipa"
+          python3 - "$IPA" <<'PY'
+          import os, sys, zipfile
+          out_ipa = sys.argv[1]
+          already_compressed = {'.png', '.jpg', '.jpeg', '.mp4', '.m4a', '.mp3', '.zip', '.gz', '.bundle'}
+          def build_zip(level, deflate_all=False):
+              with zipfile.ZipFile(out_ipa, 'w', allowZip64=True) as zf:
+                  for root, dirs, files in os.walk('Payload'):
+                      dirs.sort()
+                      for fn in sorted(files):
+                          fp = os.path.join(root, fn)
+                          arc = fp.replace(os.sep, '/')
+                          ext = os.path.splitext(fn)[1].lower()
+                          mode = zipfile.ZIP_DEFLATED if (deflate_all or ext not in already_compressed) else zipfile.ZIP_STORED
+                          zf.write(fp, arc, compress_type=mode, compresslevel=level if mode == zipfile.ZIP_DEFLATED else None)
+              return os.path.getsize(out_ipa)
+          sz = build_zip(6, deflate_all=False)
+          print(f'Pass 1 IPA size: {sz:,} bytes ({sz/1024/1024:.1f} MiB)')
+          if sz > 1950 * 1024 * 1024:
+              sz = build_zip(9, deflate_all=True)
+              print(f'Pass 2 (max deflate) IPA size: {sz:,} bytes ({sz/1024/1024:.1f} MiB)')
+          PY
           ls -lh "$IPA"
+          shasum -a 256 "$IPA"
           BIN="Payload/$(basename "$APP")/$(basename "$APP" .app)"
           file "$BIN" || true
-          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' \
-            "Payload/$(basename "$APP")/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "Payload/$(basename "$APP")/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Payload/$(basename "$APP")/Info.plist" || true
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PeepingHG2VN-unsigned-ipa
-          path: PeepingHG2VN-unsigned.ipa
-          retention-days: 14
-          compression-level: 1
-          if-no-files-found: error
+      - name: Upload IPA to GitHub Release (${{ env.IPA_RELEASE_TAG }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IPA="${BUILD_NAME}-v9.ipa"
+          SZ=$(stat -f%z "$IPA")
+          if [ "$SZ" -ge 2147483648 ]; then
+            echo "::error::IPA exceeds 2 GiB GitHub Release limit ($SZ bytes)"
+            exit 1
+          fi
+          if ! gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "PeepingHG2 VN iOS v9 (Clean URP 17.2 + Loc 1.5.14 + FMOD + Draggable MOD)" \
+              --notes "Clean A-Z build: remapped GUIDs, zero MethodAccessException, baked BeVietnamPro Vietnamese font, crisp iPhone 7 Plus+ optimizations, draggable MOD menu, full touch support."
+          fi
+          gh release upload "$IPA_RELEASE_TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,assets
 
       - name: Upload log on failure
         if: failure()

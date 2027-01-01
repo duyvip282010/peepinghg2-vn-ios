@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 323f4d6be2946eccbc5cb5bf63e46ba0, type: 3}
   m_Name: OutlineMaskFeature
   m_EditorClassIdentifier:
-  m_Active: 1
+  m_Active: 0
   m_MaskShader: {fileID: 4800000, guid: 1a5f8797576fafa46aaa5c27fff63fb8, type: 3}
   m_ExtractShader: {fileID: 4800000, guid: 9e90c3713b3506b48b49391d0410a639, type: 3}
   m_CompositeShader: {fileID: 4800000, guid: eb814fbccecc90d499e8507c8aa8ff20, type: 3}

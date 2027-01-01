@@ -278,11 +278,11 @@ namespace PeepingHG2.View.LaserPointerGame
 
 		private void HandleLaserInput()
 		{
-			if (Mouse.current == null || m_LaserBeam3D == null)
+			if (!PPPointerUtil.HasPointer || m_LaserBeam3D == null)
 			{
 				return;
 			}
-			bool isPressed = Mouse.current.leftButton.isPressed;
+			bool isPressed = PPPointerUtil.IsPrimaryPressed;
 			if (m_LookAtComponent != null)
 			{
 				m_LookAtComponent.IsLaserActive = isPressed;
@@ -486,7 +486,7 @@ namespace PeepingHG2.View.LaserPointerGame
 				return;
 			}
 			RectTransform rectTransform = m_3DSceneDisplay.rectTransform;
-			Vector2 screenPoint = Mouse.current.position.ReadValue();
+			Vector2 screenPoint = PPPointerUtil.GetPointerScreenPosition();
 			UnityEngine.Camera cam = ((m_Canvas != null && m_Canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : m_Canvas.worldCamera);
 			if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenPoint, cam, out var localPoint))
 			{

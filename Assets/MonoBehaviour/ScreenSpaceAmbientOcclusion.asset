@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 2046858975, guid: c88ab7b37c4f350242674d2efd621c19, type: 3}
   m_Name: ScreenSpaceAmbientOcclusion
   m_EditorClassIdentifier:
-  m_Active: 1
+  m_Active: 0
   m_Settings:
     AOMethod: 1
     Downsample: 0

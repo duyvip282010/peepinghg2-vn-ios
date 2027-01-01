@@ -72,7 +72,7 @@ namespace PeepingHG2.InteractSystem
 			{
 				return;
 			}
-			Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+			Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(PPPointerUtil.GetEventOrPointerPosition(eventData));
 			if (_searchablePoints.Count > 0)
 			{
 				Vector3 playerCurrentPos = _playerView.transform.position;

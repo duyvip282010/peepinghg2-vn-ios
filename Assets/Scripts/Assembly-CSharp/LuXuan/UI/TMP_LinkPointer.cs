@@ -120,7 +120,7 @@ namespace LuXuan.UI
 			{
 				return;
 			}
-			CurrentIntersectingLinkIndex = TMP_TextUtilities.FindIntersectingLink(TMPText, Mouse.current.position.ReadValue(), EventCamera);
+			CurrentIntersectingLinkIndex = TMP_TextUtilities.FindIntersectingLink(TMPText, PeepingHG2.PPPointerUtil.GetPointerScreenPosition(), EventCamera);
 			if (CurrentIntersectingLinkIndex == -1 || !IsLinkPointable(CurrentIntersectingLinkIndex))
 			{
 				return;

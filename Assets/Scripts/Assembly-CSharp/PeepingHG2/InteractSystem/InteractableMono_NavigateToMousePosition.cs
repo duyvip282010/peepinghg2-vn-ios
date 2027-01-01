@@ -11,7 +11,7 @@ namespace PeepingHG2.InteractSystem
 		{
 			if (interactor is IPathfinder pathfinder)
 			{
-				Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+				Vector2 vector = UnityEngine.Camera.main.ScreenToWorldPoint(PPPointerUtil.GetPointerScreenPosition());
 				pathfinder.SearchPath(vector);
 			}
 		}
