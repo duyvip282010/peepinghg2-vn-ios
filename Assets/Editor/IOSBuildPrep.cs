@@ -23,6 +23,9 @@ public class IOSBuildPrep
     public static void RunPrep()
     {
         FixRenderPipelineGlobalSettings();
+        // TMP Settings FIRST: TMP_FontAsset.CreateFontAsset itself NREs
+        // while TMP_Settings.instance is null (v8/v8b prep abort).
+        EnsureTmpSettingsAssets(null);
         var vnFont = AssignVietnameseFontFallback();
         EnsureTmpSettingsAssets(vnFont); // throws on failure: never ship guessed font state
         BuildAddressables();
@@ -199,8 +202,8 @@ public class IOSBuildPrep
             + " defaultStyleSheet=" + (defSheet != null ? defSheet.name : "NULL")
             + " fallbacks=" + (fallbacks == null ? "NULL" : fallbacks.Count.ToString())
             + " instance=" + (TMP_Settings.instance != null));
-        if (loaded == null || loadedSheet == null || defFont == null
-            || defSheet == null || fallbacks == null || !fallbacks.Contains(vn))
+        if (loaded == null || loadedSheet == null || defSheet == null
+            || (vn != null && (defFont == null || fallbacks == null || !fallbacks.Contains(vn))))
             throw new BuildFailedException("[IOSBuildPrep][TMP] TMP Settings proof FAILED");
     }
 
