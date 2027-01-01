@@ -34,7 +34,7 @@ namespace PeepingHG2.CheatVN
             }
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Init()
         {
             var go = new GameObject("IOSBootstrap");
@@ -56,6 +56,7 @@ namespace PeepingHG2.CheatVN
                 if (type == LogType.Exception || type == LogType.Error)
                     _lastError = cond + "\n" + string.Join("\n", (stack ?? "").Split('\n').Take(6));
             };
+            try { EnsureTmpSettings(); } catch (System.Exception e) { _fontStatus = "font ERR " + e.Message; }
             Cursor.visible = false;
             Cursor.lockState = CursorLockMode.None;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -89,7 +90,7 @@ namespace PeepingHG2.CheatVN
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
             if (_debugText != null)
-                _debugText.text = "[debug v7] scene: " + SceneManager.GetActiveScene().name
+                _debugText.text = "[debug v8] scene: " + SceneManager.GetActiveScene().name
                     + " t=" + (int)Time.realtimeSinceStartup + "s " + _fontStatus
                     + (string.IsNullOrEmpty(_lastError) ? "" : "\n" + _lastError);
         }
@@ -197,6 +198,7 @@ namespace PeepingHG2.CheatVN
 
         private void FixFonts()
         {
+            EnsureTmpSettings();
             if (_vnFont == null)
             {
                 var ttf = Resources.Load<Font>("BeVietnamPro-Regular");
@@ -228,6 +230,92 @@ namespace PeepingHG2.CheatVN
                 texts++;
             }
             _fontStatus = "font: VN fallback ok fonts+" + fonts + " texts=" + texts;
+        }
+
+        // v8 root fix: Assets/Resources/TMP Settings.asset carries an
+        // AssetRipper DLL script GUID that does not bind to the ugui TMP
+        // package, so TMP_Settings.instance is null in the player and
+        // every TMP text NREs in get_defaultStyleSheet (Ethan v7 shot).
+        // Recreate a valid settings + style sheet at runtime, before the
+        // first scene renders, and point default/fallback at Be Vietnam Pro.
+        private void EnsureTmpSettings()
+        {
+            if (_vnFont == null)
+            {
+                var ttf = Resources.Load<Font>("BeVietnamPro-Regular");
+                if (ttf != null)
+                {
+                    _vnFont = TMP_FontAsset.CreateFontAsset(ttf);
+                    _vnFont.name = "BeVietnamPro-Regular SDF (runtime)";
+                }
+            }
+            var settings = TMP_Settings.instance;
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<TMP_Settings>();
+                settings.name = "TMP Settings (runtime v8)";
+                foreach (var f in typeof(TMP_Settings).GetFields(
+                    System.Reflection.BindingFlags.Static |
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Public))
+                    if (f.FieldType == typeof(TMP_Settings)) f.SetValue(null, settings);
+            }
+            var flags = System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Public;
+            void SetField(string name, object value)
+            {
+                var f = typeof(TMP_Settings).GetField(name, flags);
+                if (f != null) f.SetValue(settings, value);
+            }
+            object GetField(string name) =>
+                typeof(TMP_Settings).GetField(name, flags)?.GetValue(settings);
+
+            if (_vnFont != null)
+            {
+                SetField("m_defaultFontAsset", _vnFont);
+                var fb = GetField("m_fallbackFontAssets") as List<TMP_FontAsset>
+                         ?? new List<TMP_FontAsset>();
+                if (!fb.Contains(_vnFont)) fb.Add(_vnFont);
+                SetField("m_fallbackFontAssets", fb);
+            }
+            if (GetField("m_defaultStyleSheet") == null)
+            {
+                var sheet = ScriptableObject.CreateInstance<TMP_StyleSheet>();
+                sheet.name = "Default Style Sheet (runtime v8)";
+                var styles = new List<TMP_Style>
+                {
+                    MakeTmpStyle("Normal", "", ""),
+                    MakeTmpStyle("H1", "<size=2em><b>", "</b></size>"),
+                    MakeTmpStyle("H2", "<size=1.5em><b>", "</b></size>"),
+                    MakeTmpStyle("H3", "<size=1.17em><b>", "</b></size>"),
+                    MakeTmpStyle("Quote", "<i><size=75%>", "</size></i>"),
+                    MakeTmpStyle("Link", "<u>", "</u>"),
+                    MakeTmpStyle("Title", "<size=125%><b><align=center>", "</align></b></size>"),
+                };
+                typeof(TMP_StyleSheet).GetField("m_StyleList", flags)
+                    ?.SetValue(sheet, styles);
+                typeof(TMP_StyleSheet).GetMethod("RefreshStyles", flags)
+                    ?.Invoke(sheet, null);
+                SetField("m_defaultStyleSheet", sheet);
+            }
+            _fontStatus = "font: TMP settings=" + (TMP_Settings.instance != null)
+                + " style=" + (GetField("m_defaultStyleSheet") != null)
+                + " vn=" + (_vnFont != null);
+        }
+
+        private static TMP_Style MakeTmpStyle(string name, string opening, string closing)
+        {
+            var style = (TMP_Style)System.Activator.CreateInstance(typeof(TMP_Style));
+            var flags = System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Public;
+            void Set(string f, object v) => typeof(TMP_Style).GetField(f, flags)?.SetValue(style, v);
+            Set("m_Name", name);
+            Set("m_OpeningDefinition", opening);
+            Set("m_ClosingDefinition", closing);
+            typeof(TMP_Style).GetMethod("RefreshStyle", flags)?.Invoke(style, null);
+            return style;
         }
 
         private class HoldTrigger : MonoBehaviour,

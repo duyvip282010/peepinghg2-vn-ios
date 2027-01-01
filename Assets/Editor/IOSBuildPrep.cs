@@ -23,7 +23,8 @@ public class IOSBuildPrep
     public static void RunPrep()
     {
         FixRenderPipelineGlobalSettings();
-        try { AssignVietnameseFontFallback(); } catch (System.Exception e) { Debug.LogError("[IOSBuildPrep] font fallback skipped: " + e.Message); }
+        var vnFont = AssignVietnameseFontFallback();
+        EnsureTmpSettingsAssets(vnFont); // throws on failure: never ship guessed font state
         BuildAddressables();
     }
 
@@ -99,12 +100,12 @@ public class IOSBuildPrep
     }
 
     // ---------------- Font ----------------
-    private static void AssignVietnameseFontFallback()
+    private static TMP_FontAsset AssignVietnameseFontFallback()
     {
         const string fontPath = "Assets/Main/Fonts/BeVietnamPro-Regular.ttf";
         const string assetPath = "Assets/Main/Fonts/BeVietnamPro-Regular SDF.asset";
         var font = AssetDatabase.LoadAssetAtPath<Font>(fontPath);
-        if (font == null) { Debug.LogError("[IOSBuildPrep] VN font missing: " + fontPath); return; }
+        if (font == null) throw new BuildFailedException("[IOSBuildPrep] VN font missing: " + fontPath);
 
         var vn = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(assetPath);
         if (vn == null)
@@ -129,14 +130,87 @@ public class IOSBuildPrep
                 patched++;
             }
         }
-        if (TMP_Settings.instance != null && TMP_Settings.defaultFontAsset != null
-            && !TMP_Settings.fallbackFontAssets.Contains(vn))
-        {
-            TMP_Settings.fallbackFontAssets.Add(vn);
-            EditorUtility.SetDirty(TMP_Settings.instance);
-        }
         AssetDatabase.SaveAssets();
         Debug.Log($"[IOSBuildPrep] BeVietnamPro fallback assigned to {patched} TMP font assets");
+        return vn;
+    }
+
+    // v8 root fix: shipped TMP Settings.asset / Default Style Sheet.asset
+    // carry AssetRipper DLL script GUIDs that do not bind to the ugui TMP
+    // package -> TMP_Settings.instance null in player -> every TMP text
+    // NREs in get_defaultStyleSheet. Recreate both assets with the real
+    // package scripts, default+fallback = Be Vietnam Pro, and PROVE it in
+    // the prep log. Throws (fails CI) if anything is still null.
+    private static void EnsureTmpSettingsAssets(TMP_FontAsset vn)
+    {
+        var flags = System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Public;
+        const string sheetPath = "Assets/Resources/style sheets/Default Style Sheet.asset";
+        const string settingsPath = "Assets/Resources/TMP Settings.asset";
+        Directory.CreateDirectory("Assets/Resources/style sheets");
+
+        AssetDatabase.DeleteAsset(sheetPath);
+        var sheet = ScriptableObject.CreateInstance<TMP_StyleSheet>();
+        sheet.name = "Default Style Sheet";
+        typeof(TMP_StyleSheet).GetField("m_StyleList", flags)?.SetValue(sheet,
+            new List<TMP_Style>
+            {
+                MakeTmpStyle("Normal", "", ""),
+                MakeTmpStyle("H1", "<size=2em><b>", "</b></size>"),
+                MakeTmpStyle("H2", "<size=1.5em><b>", "</b></size>"),
+                MakeTmpStyle("H3", "<size=1.17em><b>", "</b></size>"),
+                MakeTmpStyle("Quote", "<i><size=75%>", "</size></i>"),
+                MakeTmpStyle("Link", "<u>", "</u>"),
+                MakeTmpStyle("Title", "<size=125%><b><align=center>", "</align></b></size>"),
+            });
+        typeof(TMP_StyleSheet).GetMethod("RefreshStyles", flags)?.Invoke(sheet, null);
+        AssetDatabase.CreateAsset(sheet, sheetPath);
+
+        AssetDatabase.DeleteAsset(settingsPath);
+        var settings = ScriptableObject.CreateInstance<TMP_Settings>();
+        settings.name = "TMP Settings";
+        void Set(string name, object value) =>
+            typeof(TMP_Settings).GetField(name, flags)?.SetValue(settings, value);
+        Set("m_defaultFontAsset", vn);
+        Set("m_fallbackFontAssets", new List<TMP_FontAsset> { vn });
+        Set("m_defaultStyleSheet", sheet);
+        AssetDatabase.CreateAsset(settings, settingsPath);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+
+        // Proof: reload from disk exactly as the player Resources load will.
+        var loaded = AssetDatabase.LoadAssetAtPath<TMP_Settings>(settingsPath);
+        var loadedSheet = AssetDatabase.LoadAssetAtPath<TMP_StyleSheet>(sheetPath);
+        object Get(string name) =>
+            loaded == null ? null : typeof(TMP_Settings).GetField(name, flags)?.GetValue(loaded);
+        var defFont = Get("m_defaultFontAsset") as TMP_FontAsset;
+        var defSheet = Get("m_defaultStyleSheet") as TMP_StyleSheet;
+        var fallbacks = Get("m_fallbackFontAssets") as List<TMP_FontAsset>;
+        Debug.Log("[IOSBuildPrep][TMP] settings=" + (loaded != null)
+            + " sheet=" + (loadedSheet != null)
+            + " defaultFont=" + (defFont != null ? defFont.name : "NULL")
+            + " defaultStyleSheet=" + (defSheet != null ? defSheet.name : "NULL")
+            + " fallbacks=" + (fallbacks == null ? "NULL" : fallbacks.Count.ToString())
+            + " instance=" + (TMP_Settings.instance != null));
+        if (loaded == null || loadedSheet == null || defFont == null
+            || defSheet == null || fallbacks == null || !fallbacks.Contains(vn))
+            throw new BuildFailedException("[IOSBuildPrep][TMP] TMP Settings proof FAILED");
+    }
+
+
+    private static TMP_Style MakeTmpStyle(string name, string opening, string closing)
+    {
+        var style = (TMP_Style)System.Activator.CreateInstance(typeof(TMP_Style));
+        var flags = System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Public;
+        void Set(string f, object v) => typeof(TMP_Style).GetField(f, flags)?.SetValue(style, v);
+        Set("m_Name", name);
+        Set("m_OpeningDefinition", opening);
+        Set("m_ClosingDefinition", closing);
+        typeof(TMP_Style).GetMethod("RefreshStyle", flags)?.Invoke(style, null);
+        return style;
     }
 
     // ---------------- Addressables ----------------
