@@ -111,6 +111,7 @@ public class IOSBuildPrep
         if (vn == null)
         {
             vn = TMP_FontAsset.CreateFontAsset(font);
+            if (vn == null) throw new BuildFailedException("[IOSBuildPrep] CreateFontAsset VN returned null");
             vn.name = "BeVietnamPro-Regular SDF";
             AssetDatabase.CreateAsset(vn, assetPath);
             AssetDatabase.SaveAssets();
@@ -119,16 +120,21 @@ public class IOSBuildPrep
         int patched = 0;
         foreach (var guid in AssetDatabase.FindAssets("t:TMP_FontAsset"))
         {
-            var path = AssetDatabase.GUIDToAssetPath(guid);
-            var fa = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
-            if (fa == null || fa == vn) continue;
-            fa.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
-            if (!fa.fallbackFontAssetTable.Contains(vn))
+            try
             {
-                fa.fallbackFontAssetTable.Add(vn);
-                EditorUtility.SetDirty(fa);
-                patched++;
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var fa = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+                if (fa == null || fa == vn) continue;
+                fa.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
+                if (!fa.fallbackFontAssetTable.Contains(vn))
+                {
+                    fa.fallbackFontAssetTable.Add(vn);
+                    EditorUtility.SetDirty(fa);
+                    patched++;
+                }
             }
+            catch (System.Exception e)
+            { Debug.LogWarning("[IOSBuildPrep] font patch skip " + guid + ": " + e.Message); }
         }
         AssetDatabase.SaveAssets();
         Debug.Log($"[IOSBuildPrep] BeVietnamPro fallback assigned to {patched} TMP font assets");
