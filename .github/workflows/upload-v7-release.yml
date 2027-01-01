@@ -1,0 +1,44 @@
+name: Upload v7 IPA to release
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download v7 IPA artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ inputs.run_id }} -R duyvip282010/peepinghg2-vn-ios -n PeepingHG2VN-unsigned-ipa -D artifact
+          find artifact -type f -ls
+      - name: Recompress IPA under 2 GiB and upload single asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA=$(find artifact -name '*.ipa' | head -1)
+          echo "IPA=$IPA"
+          python3 - "$IPA" <<'PY'
+          import zipfile, shutil, sys
+          src=sys.argv[1]; dst='PeepingHG2VN-v7.ipa'
+          zin=zipfile.ZipFile(src)
+          zout=zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED,compresslevel=9)
+          for i in zin.infolist():
+              zi=zipfile.ZipInfo(i.filename, date_time=i.date_time)
+              zi.compress_type=zipfile.ZIP_DEFLATED
+              zi.external_attr=i.external_attr
+              zi.create_system=i.create_system
+              with zin.open(i) as f, zout.open(zi,'w') as o:
+                  shutil.copyfileobj(f,o,1<<20)
+          zout.close(); zin.close()
+          PY
+          ls -lh PeepingHG2VN-v7.ipa
+          sha256sum PeepingHG2VN-v7.ipa
+          gh release upload fmod-ipa-v7 PeepingHG2VN-v7.ipa -R duyvip282010/peepinghg2-vn-ios --clobber
+          gh release view fmod-ipa-v7 -R duyvip282010/peepinghg2-vn-ios --json url,assets

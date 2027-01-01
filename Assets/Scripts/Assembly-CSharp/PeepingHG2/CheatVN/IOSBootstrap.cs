@@ -5,6 +5,7 @@
 // PPCheatMenuVN. Cursor hidden, tap-to-move is native via EventSystem.
 // Memory: unload unused assets after every scene load (iPhone 7 Plus 3GB).
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -43,7 +44,10 @@ namespace PeepingHG2.CheatVN
         }
 
         private string _lastError = "";
-        private TextMeshProUGUI _debugText;
+        private Text _debugText;
+        private TMP_FontAsset _vnFont;
+        private string _fontStatus = "font: pending";
+        private float _nextFontFix;
 
         private void Awake()
         {
@@ -57,8 +61,9 @@ namespace PeepingHG2.CheatVN
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Application.targetFrameRate = 60;
             SceneManager.sceneLoaded += OnSceneLoaded;
-            BuildUi();
+            try { BuildUi(); } catch (System.Exception e) { _lastError = "BuildUi: " + e.Message; }
             BuildDebugOverlay();
+            StartCoroutine(FontFixLoop());
         }
 
         private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -84,8 +89,8 @@ namespace PeepingHG2.CheatVN
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
             if (_debugText != null)
-                _debugText.text = "[debug v6] scene: " + SceneManager.GetActiveScene().name
-                    + " t=" + (int)Time.realtimeSinceStartup + "s"
+                _debugText.text = "[debug v7] scene: " + SceneManager.GetActiveScene().name
+                    + " t=" + (int)Time.realtimeSinceStartup + "s " + _fontStatus
                     + (string.IsNullOrEmpty(_lastError) ? "" : "\n" + _lastError);
         }
 
@@ -140,12 +145,14 @@ namespace PeepingHG2.CheatVN
             var trt = textGo.AddComponent<RectTransform>();
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
             trt.offsetMin = trt.offsetMax = Vector2.zero;
-            var tmp = textGo.AddComponent<TextMeshProUGUI>();
+            var tmp = textGo.AddComponent<Text>();
             tmp.text = label;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.fontSize = 40f;
+            tmp.alignment = TextAnchor.MiddleCenter;
+            tmp.fontSize = 40;
             tmp.color = Color.white;
             tmp.raycastTarget = false;
+            tmp.font = Resources.Load<Font>("BeVietnamPro-Regular")
+                ?? Font.CreateDynamicFontFromOSFont("Arial", 40);
             return btn;
         }
 
@@ -165,10 +172,62 @@ namespace PeepingHG2.CheatVN
             rt.pivot = new Vector2(0f, 1f);
             rt.anchoredPosition = new Vector2(16f, -16f);
             rt.sizeDelta = new Vector2(1800f, 420f);
-            _debugText = go.AddComponent<TextMeshProUGUI>();
-            _debugText.fontSize = 30f;
+            _debugText = go.AddComponent<Text>();
+            _debugText.fontSize = 30;
             _debugText.color = new Color(1f, 0.85f, 0.3f, 0.95f);
             _debugText.raycastTarget = false;
+            _debugText.font = Resources.Load<Font>("BeVietnamPro-Regular")
+                ?? Font.CreateDynamicFontFromOSFont("Arial", 30);
+        }
+
+        // v7: bundle TMP fonts (Cubic_11/DOSGothic, static atlas) lack
+        // Vietnamese glyphs -> menu text invisible / "??" tofu. Prep-time
+        // fallback never reached reused v5 bundles. Build a dynamic
+        // Be Vietnam Pro SDF at runtime and register it as global +
+        // per-font fallback, then refresh every TMP text. Repeat: menu
+        // and settings are built async from Addressables.
+        private IEnumerator FontFixLoop()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                try { FixFonts(); } catch (System.Exception e) { _fontStatus = "font ERR " + e.Message; }
+                yield return new WaitForSeconds(i < 10 ? 1f : 3f);
+            }
+        }
+
+        private void FixFonts()
+        {
+            if (_vnFont == null)
+            {
+                var ttf = Resources.Load<Font>("BeVietnamPro-Regular");
+                if (ttf == null) { _fontStatus = "font: ttf missing"; return; }
+                _vnFont = TMP_FontAsset.CreateFontAsset(ttf);
+                _vnFont.name = "BeVietnamPro-Regular SDF (runtime)";
+            }
+            int fonts = 0, texts = 0;
+            try
+            {
+                if (TMP_Settings.instance != null)
+                {
+                    var fb = TMP_Settings.fallbackFontAssets;
+                    if (fb != null && !fb.Contains(_vnFont)) fb.Add(_vnFont);
+                }
+            } catch { }
+            foreach (var fa in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
+            {
+                if (fa == null || fa == _vnFont) continue;
+                fa.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
+                if (!fa.fallbackFontAssetTable.Contains(_vnFont))
+                { fa.fallbackFontAssetTable.Add(_vnFont); fonts++; }
+            }
+            foreach (var t in Resources.FindObjectsOfTypeAll<TextMeshProUGUI>())
+            {
+                if (t == null) continue;
+                if (t.font == null) t.font = _vnFont;
+                t.ForceMeshUpdate();
+                texts++;
+            }
+            _fontStatus = "font: VN fallback ok fonts+" + fonts + " texts=" + texts;
         }
 
         private class HoldTrigger : MonoBehaviour,
