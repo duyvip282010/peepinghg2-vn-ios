@@ -295,7 +295,7 @@ public class IOSBuildPrep
             Directory.CreateDirectory(Path.GetDirectoryName(VnSdfPath));
             vn = TMP_FontAsset.CreateFontAsset(
                 ttf, 48, 6, GlyphRenderMode.SDFAA, 1024, 1024,
-                AtlasPopulationMode.Dynamic, enableMultiAtlasSupport: true);
+                AtlasPopulationMode.Dynamic, true);
             if (vn == null)
                 throw new BuildFailedException("[IOSBuildPrep][TMP] CreateFontAsset returned null!");
             vn.name = "BeVietnamPro-Regular SDF";

@@ -28,7 +28,7 @@ public static class PPCheatActionsVN
     // ---------- 1. Gallery / CG / Sprite / Party ----------
     // Collects IDs from EVERY available source so unlocking works on
     // MainMenu, Gallery, AND gameplay (Finder is NULL outside 1F_Hall!).
-    public static int UnlockAllGallery(bool markViewed = true, out string detail)
+    public static int UnlockAllGallery(bool markViewed, out string detail)
     {
         detail = "";
         var save = Singleton<PPRootApplication>.Instance?.GallerySave;

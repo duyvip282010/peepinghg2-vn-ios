@@ -54,7 +54,6 @@ namespace PeepingHG2.CheatVN
             Cursor.lockState = CursorLockMode.None;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Application.targetFrameRate = 60;
-            Input.multiTouchEnabled = false; // crisp single-finger taps across UI & minigames
 
             _circleSprite = PPCheatMenuVN.CreateCircleSprite(128);
             _vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
