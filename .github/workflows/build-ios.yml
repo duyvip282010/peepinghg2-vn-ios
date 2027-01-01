@@ -125,13 +125,14 @@ jobs:
           fi
           if gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[].name' 2>/dev/null | grep -q '^aa-ios-v9\.tar\.part-'; then
-            echo "Found $AA_RELEASE_TAG release parts — downloading..."
-            mkdir -p /tmp/aa_dl Assets/StreamingAssets/aa
+            echo "Found $AA_RELEASE_TAG release parts — downloading into Library/com.unity.addressables/aa/iOS..."
+            rm -rf Assets/StreamingAssets/aa Assets/StreamingAssets/aa.meta Library/com.unity.addressables/aa/iOS
+            mkdir -p /tmp/aa_dl Library/com.unity.addressables/aa/iOS
             gh release download "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --pattern 'aa-ios-v9.tar.part-*' --dir /tmp/aa_dl
-            cat /tmp/aa_dl/aa-ios-v9.tar.part-* | tar -xf - -C Assets/StreamingAssets/aa
+            cat /tmp/aa_dl/aa-ios-v9.tar.part-* | tar -xf - -C Library/com.unity.addressables/aa/iOS
             rm -rf /tmp/aa_dl
-            ls -la Assets/StreamingAssets/aa | head -n 20
+            ls -la Library/com.unity.addressables/aa/iOS | head -n 20
             echo "need_build=false" >> "$GITHUB_OUTPUT"
           else
             echo "No $AA_RELEASE_TAG release yet — will build clean Addressables!"
@@ -162,12 +163,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sudo chown -R "$(id -u):$(id -g)" Assets/StreamingAssets/aa 2>/dev/null || true
-          test -f Assets/StreamingAssets/aa/catalog.bin -o -f Assets/StreamingAssets/aa/catalog.json \
-            || { echo "::error::Addressables catalog missing!"; ls -la Assets/StreamingAssets/aa; exit 1; }
-          du -sh Assets/StreamingAssets/aa
+          sudo chown -R "$(id -u):$(id -g)" Library/com.unity.addressables/aa/iOS 2>/dev/null || true
+          test -f Library/com.unity.addressables/aa/iOS/catalog.bin -o -f Library/com.unity.addressables/aa/iOS/catalog.json \
+            || { echo "::error::Addressables catalog missing!"; ls -la Library/com.unity.addressables/aa/iOS; exit 1; }
+          du -sh Library/com.unity.addressables/aa/iOS
           rm -rf /tmp/aa_up && mkdir -p /tmp/aa_up
-          tar -cf - -C Assets/StreamingAssets/aa . | split -b 900m - /tmp/aa_up/aa-ios-v9.tar.part-
+          tar -cf - -C Library/com.unity.addressables/aa/iOS . | split -b 900m - /tmp/aa_up/aa-ios-v9.tar.part-
           ls -lh /tmp/aa_up
           if ! gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \

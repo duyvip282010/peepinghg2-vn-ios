@@ -324,29 +324,38 @@ public class IOSBuildPrep
             AssetDatabase.SaveAssets();
         }
 
-        // Pre-bake full ASCII + Vietnamese charset into the SDF atlas (fast, zero tofu on frame 1).
+        // Pre-bake full ASCII + Vietnamese charset once (skip if already baked in this Library).
         try
         {
             var cddbProp = typeof(TMP_FontAsset).GetProperty("clearDynamicDataOnBuild", BF);
             if (cddbProp != null && cddbProp.CanWrite) cddbProp.SetValue(vn, false);
             else typeof(TMP_FontAsset).GetField("m_ClearDynamicDataOnBuild", BF)?.SetValue(vn, false);
-            bool ok = vn.TryAddCharacters(VietnameseCharset, out string missing);
-            // Attach any extra atlas page textures created during multi-atlas pre-bake.
-            if (vn.atlasTextures != null)
+
+            int existingChars = vn.characterTable != null ? vn.characterTable.Count : 0;
+            if (existingChars < 180)
             {
-                for (int i = 0; i < vn.atlasTextures.Length; i++)
+                vn.ReadFontAssetDefinition();
+                bool ok = vn.TryAddCharacters(VietnameseCharset, out string missing);
+                if (vn.atlasTextures != null)
                 {
-                    var tex = vn.atlasTextures[i];
-                    if (tex != null && !AssetDatabase.Contains(tex))
+                    for (int i = 0; i < vn.atlasTextures.Length; i++)
                     {
-                        tex.name = vn.name + " Atlas " + i;
-                        AssetDatabase.AddObjectToAsset(tex, vn);
+                        var tex = vn.atlasTextures[i];
+                        if (tex != null && !AssetDatabase.Contains(tex))
+                        {
+                            tex.name = vn.name + " Atlas " + i;
+                            AssetDatabase.AddObjectToAsset(tex, vn);
+                        }
                     }
                 }
+                Debug.Log($"[IOSBuildPrep][TMP] Pre-baked VN chars ok={ok} totalChars={(vn.characterTable != null ? vn.characterTable.Count : 0)} missingCount={(missing ?? "").Length}"
+                    + (string.IsNullOrEmpty(missing) ? "" : " sample=" + missing.Substring(0, Math.Min(16, missing.Length))));
+                EditorUtility.SetDirty(vn);
             }
-            Debug.Log($"[IOSBuildPrep][TMP] Pre-baked VN chars ok={ok} missingCount={(missing ?? "").Length}"
-                + (string.IsNullOrEmpty(missing) ? "" : " sample=" + missing.Substring(0, Math.Min(16, missing.Length))));
-            EditorUtility.SetDirty(vn);
+            else
+            {
+                Debug.Log($"[IOSBuildPrep][TMP] Reusing already-baked VN SDF atlas (chars={existingChars})");
+            }
         }
         catch (Exception e)
         {
@@ -391,6 +400,7 @@ public class IOSBuildPrep
             throw new BuildFailedException("[IOSBuildPrep][TMP] Reload proof failed for BeVietnamPro-Regular SDF!");
 
         Debug.Log($"[IOSBuildPrep][TMP] PROOF OK: default={TMP_Settings.defaultFontAsset?.name}, " +
+                  $"chars={(reloaded.characterTable != null ? reloaded.characterTable.Count : 0)}, " +
                   $"globalFallbacks={fb.Count}, patchedFonts={patched}, " +
                   $"atlas={reloaded.atlasTexture.width}x{reloaded.atlasTexture.height}, shader={reloaded.material.shader?.name}");
         return reloaded;
@@ -499,7 +509,18 @@ public class IOSBuildPrep
             AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
         EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
-        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (reusing freshly built aa-ios-v9).");
+        // Addressables 2.7.3 feeds Library/com.unity.addressables/aa/iOS directly
+        // into Raw/aa via its player build callback. Having Assets/StreamingAssets/aa
+        // at the same time causes Bee BuildProgram to abort with a duplicate conflict!
+        if (Directory.Exists("Assets/StreamingAssets/aa"))
+        {
+            Directory.Delete("Assets/StreamingAssets/aa", true);
+            if (File.Exists("Assets/StreamingAssets/aa.meta"))
+                File.Delete("Assets/StreamingAssets/aa.meta");
+            AssetDatabase.Refresh();
+            Debug.Log("[IOSBuildPrep][AA] Removed duplicate Assets/StreamingAssets/aa (using Library/com.unity.addressables/aa/iOS).");
+        }
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v9 from Library/com.unity.addressables/aa/iOS).");
     }
 
     private static void BuildAddressables()
@@ -617,28 +638,18 @@ public class IOSBuildPrep
         if (!string.IsNullOrEmpty(result.Error))
             throw new BuildFailedException("[IOSBuildPrep][AA] Addressables build failed: " + result.Error);
 
-        // Copy output to Assets/StreamingAssets/aa so BuildPlayerOnly picks it up deterministically.
-        var builtDir = Path.GetDirectoryName(result.OutputPath);
-        const string dstDir = "Assets/StreamingAssets/aa";
-        if (!string.IsNullOrEmpty(builtDir) && Directory.Exists(builtDir))
+        // Keep built content strictly inside Library/com.unity.addressables/aa/iOS
+        // so AddressablesPlayerBuildProcessor does not collide with Assets/StreamingAssets/aa.
+        const string libAaDir = "Library/com.unity.addressables/aa/iOS";
+        if (Directory.Exists("Assets/StreamingAssets/aa"))
         {
-            if (Directory.Exists(dstDir)) Directory.Delete(dstDir, true);
-            CopyDirectory(builtDir, dstDir);
-        }
-        if (!File.Exists(Path.Combine(dstDir, "catalog.bin")) &&
-            !File.Exists(Path.Combine(dstDir, "catalog.json")))
-        {
-            // Some Addressables versions output into Library/com.unity.addressables/aa/iOS directly.
-            const string altDir = "Library/com.unity.addressables/aa/iOS";
-            if (Directory.Exists(altDir))
-            {
-                if (Directory.Exists(dstDir)) Directory.Delete(dstDir, true);
-                CopyDirectory(altDir, dstDir);
-            }
+            Directory.Delete("Assets/StreamingAssets/aa", true);
+            if (File.Exists("Assets/StreamingAssets/aa.meta"))
+                File.Delete("Assets/StreamingAssets/aa.meta");
         }
         Debug.Log("[IOSBuildPrep][AA] Build OK: " + result.OutputPath
-            + " | catalog.bin=" + File.Exists(Path.Combine(dstDir, "catalog.bin"))
-            + " | catalog.json=" + File.Exists(Path.Combine(dstDir, "catalog.json")));
+            + " | lib catalog.bin=" + File.Exists(Path.Combine(libAaDir, "catalog.bin"))
+            + " | lib catalog.json=" + File.Exists(Path.Combine(libAaDir, "catalog.json")));
     }
 
     private static void CopyDirectory(string src, string dst)

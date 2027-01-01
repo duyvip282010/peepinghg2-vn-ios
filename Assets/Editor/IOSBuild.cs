@@ -59,18 +59,21 @@ public static class IOSBuild
     public static void BuildPlayerOnly()
     {
         IOSBuildPrep.RunPrep(buildAddressables: false);
-        if (!File.Exists("Assets/StreamingAssets/aa/catalog.bin") &&
-            !File.Exists("Assets/StreamingAssets/aa/catalog.json"))
+        bool hasAa = File.Exists("Library/com.unity.addressables/aa/iOS/catalog.bin")
+                     || File.Exists("Library/com.unity.addressables/aa/iOS/catalog.json")
+                     || File.Exists("Assets/StreamingAssets/aa/catalog.bin")
+                     || File.Exists("Assets/StreamingAssets/aa/catalog.json");
+        if (!hasAa)
         {
-            throw new System.Exception("[IOSBuild] Missing Assets/StreamingAssets/aa catalog — run BuildAddressablesOnly first!");
+            throw new System.Exception("[IOSBuild] Missing Addressables catalog in Library/com.unity.addressables/aa/iOS — run BuildAddressablesOnly first!");
         }
         BuildPlayerInternal();
     }
 
     public static void Build()
     {
-        bool needAa = !File.Exists("Assets/StreamingAssets/aa/catalog.bin") &&
-                      !File.Exists("Assets/StreamingAssets/aa/catalog.json");
+        bool needAa = !File.Exists("Library/com.unity.addressables/aa/iOS/catalog.bin")
+                      && !File.Exists("Library/com.unity.addressables/aa/iOS/catalog.json");
         IOSBuildPrep.RunPrep(buildAddressables: needAa);
         BuildPlayerInternal();
     }
