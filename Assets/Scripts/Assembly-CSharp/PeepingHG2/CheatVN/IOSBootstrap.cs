@@ -240,15 +240,8 @@ namespace PeepingHG2.CheatVN
         // first scene renders, and point default/fallback at Be Vietnam Pro.
         private void EnsureTmpSettings()
         {
-            if (_vnFont == null)
-            {
-                var ttf = Resources.Load<Font>("BeVietnamPro-Regular");
-                if (ttf != null)
-                {
-                    _vnFont = TMP_FontAsset.CreateFontAsset(ttf);
-                    _vnFont.name = "BeVietnamPro-Regular SDF (runtime)";
-                }
-            }
+            // Settings BEFORE CreateFontAsset: it NREs in
+            // TMP_Settings.clearDynamicDataOnBuild while instance is null.
             var settings = TMP_Settings.instance;
             if (settings == null)
             {
@@ -271,6 +264,15 @@ namespace PeepingHG2.CheatVN
             object GetField(string name) =>
                 typeof(TMP_Settings).GetField(name, flags)?.GetValue(settings);
 
+            if (_vnFont == null)
+            {
+                var ttf = Resources.Load<Font>("BeVietnamPro-Regular");
+                if (ttf != null)
+                {
+                    _vnFont = TMP_FontAsset.CreateFontAsset(ttf);
+                    _vnFont.name = "BeVietnamPro-Regular SDF (runtime)";
+                }
+            }
             if (_vnFont != null)
             {
                 SetField("m_defaultFontAsset", _vnFont);
