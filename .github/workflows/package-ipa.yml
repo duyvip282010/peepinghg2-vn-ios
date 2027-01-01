@@ -1,67 +1,189 @@
-# macOS-only: package unsigned IPA from pre-exported Xcode project
-# (release xcode-v1 split zip parts). Silent FMOD stub build - gameplay test.
+# macOS-only packager: builds unsigned arm64 IPA from an existing Export Xcode artifact.
+# Ignored by build-ios.yml (paths-ignore: .github/workflows/package-*.yml) so it never
+# cancels or re-runs the Linux Unity export!
 name: Package IPA (macOS only, pre-exported Xcode)
+
 on:
   workflow_dispatch:
+    inputs:
+      src_run_id:
+        description: 'Run ID containing the xcode-project artifact'
+        required: false
+        type: string
+        default: '53161530529'
+      runner:
+        description: 'GitHub-hosted macOS runner label'
+        required: false
+        type: choice
+        default: 'macos-26'
+        options:
+          - macos-26
+          - macos-15-intel
+          - macos-15
+      ipa_release_tag:
+        description: 'Target GitHub Release tag for the unsigned IPA'
+        required: false
+        type: string
+        default: 'fmod-ipa-v9'
+
 permissions:
-  contents: read
+  contents: write
+  actions: read
+
 env:
   BUILD_NAME: PeepingHG2VN
+
 jobs:
   build-ipa:
-    name: Build unsigned IPA (Xcode, macOS)
-    runs-on: macos-15
+    name: Build unsigned IPA (${{ inputs.runner || 'macos-26' }})
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     steps:
-      - name: Download Xcode project parts (release xcode-v1)
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Runner info
         run: |
-          mkdir -p parts xcode-project
-          gh release download xcode-v1 --repo "$GITHUB_REPOSITORY" --pattern 'xcode-project.zip.part-*' --dir parts
-          ls -lh parts
-          cat parts/xcode-project.zip.part-* > xcode-project.zip
-          unzip -q xcode-project.zip -d xcode-project
-          rm -rf parts xcode-project.zip
-          find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj'
+          sw_vers
+          uname -m
           df -h /
-      - name: Select Xcode 16.x
+          ls -d /Applications/Xcode*.app || true
+
+      - name: Checkout (for FMOD fallback check)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download Xcode project artifact (Run ${{ inputs.src_run_id || '53161530529' }})
+        uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+          path: xcode-project
+          run-id: ${{ inputs.src_run_id || '53161530529' }}
+          github-token: ${{ github.token }}
+
+      - name: Verify downloaded Xcode project
         run: |
+          find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print
+          test -n "$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)" \
+            || { echo "::error::no xcodeproj"; find xcode-project -maxdepth 3 | head -50; exit 1; }
+          du -sh xcode-project
+          df -h /
+
+      - name: Ensure FMOD platform_ios.mm in Xcode project (no duplicate)
+        run: |
+          PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
+          PROJ_DIR="$(dirname "$PROJ")"
+          if ! grep -q "platform_ios.mm" "$PROJ/project.pbxproj"; then
+            echo "Injecting platform_ios.mm into $PROJ..."
+            cp Assets/Plugins/FMOD/platform_ios.mm "$PROJ_DIR/Libraries/platform_ios.mm"
+            python3 - "$PROJ/project.pbxproj" <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          BF, FR = 'AA11BB22CC33DD44EE55FF66', 'AA11BB22CC33DD44EE55FF77'
+          s = s.replace('/* Begin PBXBuildFile section */',
+              f'/* Begin PBXBuildFile section */\n\t\t{BF} /* platform_ios.mm in Sources */ = {{isa = PBXBuildFile; fileRef = {FR} /* platform_ios.mm */; }};', 1)
+          s = s.replace('/* Begin PBXFileReference section */',
+              f'/* Begin PBXFileReference section */\n\t\t{FR} /* platform_ios.mm */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = platform_ios.mm; path = Libraries/platform_ios.mm; sourceTree = SOURCE_ROOT; }};', 1)
+          idx = s.find('LifeCycleListener.mm in Sources */,')
+          assert idx > 0, 'LifeCycleListener.mm not found in pbxproj'
+          line_end = s.find('\n', idx)
+          s = s[:line_end+1] + f'\t\t\t\t{BF} /* platform_ios.mm in Sources */,\n' + s[line_end+1:]
+          open(p, 'w').write(s)
+          print('patched platform_ios.mm')
+          PY
+          else
+            echo "platform_ios.mm already included by Unity."
+          fi
+          grep -c "platform_ios.mm" "$PROJ/project.pbxproj"
+
+      - name: Select Xcode (prefer 16.x, fallback to default Xcode 26.x)
+        run: |
+          SELECTED=""
           for v in 16.4 16.3 16.2 16.1 16.0; do
-            if [ -d "/Applications/Xcode_${v}.app" ]; then sudo xcode-select -s "/Applications/Xcode_${v}.app"; break; fi
+            if [ -d "/Applications/Xcode_${v}.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_${v}.app"
+              SELECTED="$v"
+              break
+            fi
           done
+          if [ -z "$SELECTED" ]; then
+            echo "No Xcode 16.x found — using runner default Xcode."
+          fi
           xcodebuild -version
+          df -h /
+
       - name: xcodebuild (unsigned, arm64, min iOS 15.0)
         run: |
           set -o pipefail
           PROJ="$(find xcode-project -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -print -quit)"
-          test -n "$PROJ" || { echo "::error::no xcodeproj"; find xcode-project -maxdepth 3 | head -50; exit 1; }
           PROJ_DIR="$(dirname "$PROJ")"
           if [ -f "$PROJ_DIR/Podfile" ]; then (cd "$PROJ_DIR" && pod install); fi
-          if [ -d "$PROJ_DIR/Unity-iPhone.xcworkspace" ]; then TARGET=(-workspace "$PROJ_DIR/Unity-iPhone.xcworkspace"); else TARGET=(-project "$PROJ"); fi
-          xcodebuild "${TARGET[@]}" -scheme Unity-iPhone -configuration Release -sdk iphoneos \
+          if [ -d "$PROJ_DIR/Unity-iPhone.xcworkspace" ]; then
+            TARGET=(-workspace "$PROJ_DIR/Unity-iPhone.xcworkspace")
+          else
+            TARGET=(-project "$PROJ")
+          fi
+          xcodebuild "${TARGET[@]}" \
+            -scheme Unity-iPhone -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             ENABLE_BITCODE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build 2>&1 | tee xcodebuild.log
-      - name: Package IPA
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: Package IPA (compressed < 2 GiB for GitHub Release)
         run: |
           APP="$(find DerivedData/Build/Products -maxdepth 2 -name '*.app' -print -quit)"
-          test -n "$APP" || { echo "::error::no .app"; exit 1; }
+          if [ -z "$APP" ]; then echo "::error::no .app"; exit 1; fi
           rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
           mkdir -p Payload && cp -R "$APP" Payload/
-          IPA="${BUILD_NAME}-unsigned.ipa"
-          zip -0 -qry "$IPA" Payload
+          IPA="${BUILD_NAME}-v9.ipa"
+          python3 - "$IPA" <<'PY'
+          import os, sys, zipfile
+          out_ipa = sys.argv[1]
+          already_compressed = {'.png', '.jpg', '.jpeg', '.mp4', '.m4a', '.mp3', '.zip', '.gz', '.bundle'}
+          def build_zip(level, deflate_all=False):
+              with zipfile.ZipFile(out_ipa, 'w', allowZip64=True) as zf:
+                  for root, dirs, files in os.walk('Payload'):
+                      dirs.sort()
+                      for fn in sorted(files):
+                          fp = os.path.join(root, fn)
+                          arc = fp.replace(os.sep, '/')
+                          ext = os.path.splitext(fn)[1].lower()
+                          mode = zipfile.ZIP_DEFLATED if (deflate_all or ext not in already_compressed) else zipfile.ZIP_STORED
+                          zf.write(fp, arc, compress_type=mode, compresslevel=level if mode == zipfile.ZIP_DEFLATED else None)
+              return os.path.getsize(out_ipa)
+          sz = build_zip(6, deflate_all=False)
+          print(f'Pass 1 IPA size: {sz:,} bytes ({sz/1024/1024:.1f} MiB)')
+          if sz > 1950 * 1024 * 1024:
+              sz = build_zip(9, deflate_all=True)
+              print(f'Pass 2 (max deflate) IPA size: {sz:,} bytes ({sz/1024/1024:.1f} MiB)')
+          PY
           ls -lh "$IPA"
+          shasum -a 256 "$IPA"
+          BIN="Payload/$(basename "$APP")/$(basename "$APP" .app)"
+          file "$BIN" || true
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "Payload/$(basename "$APP")/Info.plist" || true
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PeepingHG2VN-unsigned-ipa
-          path: PeepingHG2VN-unsigned.ipa
-          retention-days: 14
-          compression-level: 1
-          if-no-files-found: error
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Payload/$(basename "$APP")/Info.plist" || true
+
+      - name: Upload IPA to GitHub Release (${{ inputs.ipa_release_tag || 'fmod-ipa-v9' }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IPA_RELEASE_TAG: ${{ inputs.ipa_release_tag || 'fmod-ipa-v9' }}
+        run: |
+          IPA="${BUILD_NAME}-v9.ipa"
+          SZ=$(stat -f%z "$IPA")
+          if [ "$SZ" -ge 2147483648 ]; then
+            echo "::error::IPA exceeds 2 GiB GitHub Release limit ($SZ bytes)"
+            exit 1
+          fi
+          if ! gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "PeepingHG2 VN iOS v9 (Clean URP 17.2 + Loc 1.5.14 + FMOD + Draggable MOD)" \
+              --notes "Clean A-Z build: remapped GUIDs, zero MethodAccessException, baked BeVietnamPro Vietnamese font, crisp iPhone 7 Plus+ optimizations, draggable MOD menu, full touch support."
+          fi
+          gh release upload "$IPA_RELEASE_TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,assets
+
       - name: Upload log on failure
         if: failure()
         uses: actions/upload-artifact@v4
