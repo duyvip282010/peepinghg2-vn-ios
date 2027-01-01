@@ -80,6 +80,8 @@ jobs:
           buildsPath: build
           versioning: None
           buildMethod: IOSBuild.Build
+          dockerMemoryLimit: 15g
+          dockerCpuLimit: 2
 
 
 
