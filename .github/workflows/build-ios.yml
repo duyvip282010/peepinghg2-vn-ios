@@ -82,6 +82,7 @@ jobs:
           buildMethod: IOSBuild.Build
           dockerMemoryLimit: 15g
           dockerCpuLimit: 2
+          customParameters: -job-worker-count 1
 
 
 
