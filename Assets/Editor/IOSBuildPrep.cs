@@ -23,7 +23,7 @@ public class IOSBuildPrep
     public static void RunPrep()
     {
         FixRenderPipelineGlobalSettings();
-        AssignVietnameseFontFallback();
+        try { AssignVietnameseFontFallback(); } catch (System.Exception e) { Debug.LogError("[IOSBuildPrep] font fallback skipped: " + e.Message); }
         BuildAddressables();
     }
 
