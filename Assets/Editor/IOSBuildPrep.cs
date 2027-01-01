@@ -257,6 +257,17 @@ public class IOSBuildPrep
                     if (e.address.Contains(probe))
                         Debug.Log("[IOSBuildPrep] probe " + probe + " address=" + e.address + " MainAssetType=" + e.MainAssetType);
         Debug.Log($"[IOSBuildPrep] Addressables entries: {entries}, building player content...");
+        if (File.Exists("Assets/StreamingAssets/aa/catalog.bin"))
+        {
+            // Reuse v5 bundles: rebuilding Addressables with real URP
+            // package OOM-kills the runner deterministically.
+            Debug.Log("[IOSBuildPrep] reusing prebuilt aa/ bundles, skipping BuildPlayerContent");
+            settings.BuildAddressablesWithPlayerBuild =
+                AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            return;
+        }
         AddressableAssetSettings.BuildPlayerContent(out var result);
         if (!string.IsNullOrEmpty(result.Error))
             throw new BuildFailedException("[IOSBuildPrep] Addressables build failed: " + result.Error);

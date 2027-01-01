@@ -66,6 +66,18 @@ jobs:
           path: Library
           key: Library-iOS-${{ env.UNITY_VERSION }}-52892809219
 
+      - name: Reuse v5 Addressables bundles (aa/)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fmod-ipa-v5 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'PeepingHG2VN-v5.ipa' --dir /tmp/v5
+          mkdir -p Assets/StreamingAssets/aa
+          unzip -o -q /tmp/v5/PeepingHG2VN-v5.ipa 'Payload/*.app/Data/Raw/aa/*' -d /tmp/v5x
+          cp -r /tmp/v5x/Payload/*.app/Data/Raw/aa/. Assets/StreamingAssets/aa/
+          ls Assets/StreamingAssets/aa | head; du -sh Assets/StreamingAssets/aa
+          rm -rf /tmp/v5 /tmp/v5x
+
       - name: Build iOS (export Xcode project)
         uses: game-ci/unity-builder@v4
         env:
