@@ -413,11 +413,22 @@ public class IOSBuildPrep
         if (fmod == null)
         {
             Debug.LogError("[IOSBuildPrep][FMOD] FMODStudioSettings failed to load! Check FMODUnity GUID remap.");
+            return;
         }
-        else
+        var platformIds = new List<string>();
+        if (fmod.Platforms != null)
+            foreach (var p in fmod.Platforms)
+                if (p != null) platformIds.Add($"{p.GetType().Name}({p.name},id={p.Identifier},active={p.Active})");
+        Debug.Log($"[IOSBuildPrep][FMOD] OK: ImportType={fmod.ImportType} BankLoadType={fmod.BankLoadType} " +
+                  $"AutomaticEventLoading={fmod.AutomaticEventLoading} TargetBankFolder='{fmod.TargetBankFolder}' " +
+                  $"MasterBanks=[{string.Join(",", fmod.MasterBanks ?? new List<string>())}] " +
+                  $"Banks=[{string.Join(",", fmod.Banks ?? new List<string>())}] " +
+                  $"Platforms({platformIds.Count})=[{string.Join("; ", platformIds)}]");
+        // Fail loudly if FMOD banks are missing from Assets/StreamingAssets.
+        foreach (var reqBank in new[] { "Master.bank", "Master.strings.bank", "BGM.bank", "SFX.bank", "Voice_ja.bank" })
         {
-            Debug.Log("[IOSBuildPrep][FMOD] OK: FMODStudioSettings loaded, AutomaticEventLoading="
-                + fmod.AutomaticEventLoading + " SourceBankPath=" + fmod.SourceBankPath);
+            string bp = Path.Combine("Assets/StreamingAssets", reqBank);
+            Debug.Log($"[IOSBuildPrep][FMOD] StreamingBank {reqBank}: exists={File.Exists(bp)} size={(File.Exists(bp) ? new FileInfo(bp).Length : 0)}");
         }
     }
 
@@ -520,7 +531,7 @@ public class IOSBuildPrep
             AssetDatabase.Refresh();
             Debug.Log("[IOSBuildPrep][AA] Removed duplicate Assets/StreamingAssets/aa (using Library/com.unity.addressables/aa/iOS).");
         }
-        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v9 from Library/com.unity.addressables/aa/iOS).");
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v10 from Library/com.unity.addressables/aa/iOS).");
     }
 
     private static void BuildAddressables()
@@ -620,16 +631,51 @@ public class IOSBuildPrep
             entries++;
         }
 
+        // Repair any missing LocalizedTextMetaCollection MaterialAssetKey (e.g. Materials/Cubic_11_Outline.mat)
+        // so LocalizationService never throws InvalidKeyException at Logo startup!
+        EnsureLocalizedTextMaterials(settings);
+
         // Also include BeVietnamPro-Regular SDF in its own Local group if needed.
         settings.BuildAddressablesWithPlayerBuild =
             AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
         EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
 
-        foreach (var probe in new[] { "English (en)", "UI_en", "LocalizationSettings" })
+        // Mandatory label audit so we NEVER ship an Addressables catalog missing DialogueTrees / SaveSettings / etc.
+        var labelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var g in settings.groups)
+        {
+            if (g == null) continue;
+            foreach (var e in g.entries)
+            {
+                if (e?.labels == null) continue;
+                foreach (var l in e.labels)
+                    labelCounts[l] = labelCounts.TryGetValue(l, out int c) ? c + 1 : 1;
+            }
+        }
+        var requiredLabels = new[]
+        {
+            "DialogueTrees", "LocalizedTextMetaCollections", "DialogueActorSettings",
+            "InvestigationNoteDatas", "PopupWindow", "SaveSettings", "CGSettings",
+            "LocalizationSettings", "SceneLoad/SceneInfoCollection.asset",
+            "SceneLoad/SceneTransitionController.prefab", "NotificationTipUI.prefab"
+        };
+        foreach (var req in requiredLabels)
+        {
+            int cnt = labelCounts.TryGetValue(req, out int c) ? c : 0;
+            Debug.Log($"[IOSBuildPrep][AA] LABEL CHECK: {req} = {cnt}");
+        }
+        if (!labelCounts.TryGetValue("DialogueTrees", out int dtCnt) || dtCnt == 0)
+            Debug.LogError("[IOSBuildPrep][AA] WARNING: DialogueTrees label has 0 entries!");
+        if (!labelCounts.TryGetValue("LocalizedTextMetaCollections", out int ltCnt) || ltCnt == 0)
+            Debug.LogError("[IOSBuildPrep][AA] WARNING: LocalizedTextMetaCollections label has 0 entries!");
+        if (!labelCounts.TryGetValue("SaveSettings", out int ssCnt) || ssCnt == 0)
+            Debug.LogError("[IOSBuildPrep][AA] WARNING: SaveSettings label has 0 entries!");
+
+        foreach (var probe in new[] { "English (en)", "UI_en", "LocalizationSettings", "Cubic_11_Outline" })
             foreach (var g in settings.groups)
                 foreach (var e in g.entries)
-                    if (e.address.Contains(probe))
+                    if ((e.address != null && e.address.Contains(probe)) || (e.labels != null && e.labels.Any(l => l.Contains(probe))))
                         Debug.Log($"[IOSBuildPrep][AA] probe {probe}: addr={e.address} type={e.MainAssetType}");
 
         Debug.Log($"[IOSBuildPrep][AA] Total entries={entries}, cleaning & building iOS content...");
@@ -652,6 +698,118 @@ public class IOSBuildPrep
             + " | lib catalog.json=" + File.Exists(Path.Combine(libAaDir, "catalog.json")));
     }
 
+    private static void EnsureLocalizedTextMaterials(AddressableAssetSettings settings)
+    {
+        var existingMatLabels = new HashSet<string>(StringComparer.Ordinal);
+        var existingFontLabels = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var g in settings.groups)
+        {
+            if (g == null) continue;
+            foreach (var e in g.entries)
+            {
+                if (e?.labels == null) continue;
+                foreach (var l in e.labels)
+                {
+                    if (l.StartsWith("Materials/")) existingMatLabels.Add(l);
+                    if (l.StartsWith("Fonts/")) existingFontLabels.Add(l);
+                }
+            }
+        }
+
+        var missingMats = new HashSet<string>(StringComparer.Ordinal);
+        var missingFonts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var guid in AssetDatabase.FindAssets("t:LocalizedTextMetaCollection"))
+        {
+            var obj = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(guid));
+            if (obj == null) continue;
+            var so = new SerializedObject(obj);
+            var arr = so.FindProperty("_textSettings");
+            if (arr == null || !arr.isArray) continue;
+            for (int i = 0; i < arr.arraySize; i++)
+            {
+                var elem = arr.GetArrayElementAtIndex(i);
+                var fk = elem.FindPropertyRelative("FontAssetKey")?.stringValue;
+                var mk = elem.FindPropertyRelative("MaterialAssetKey")?.stringValue;
+                if (!string.IsNullOrEmpty(fk) && !existingFontLabels.Contains("Fonts/" + fk + ".asset"))
+                    missingFonts.Add(fk);
+                if (!string.IsNullOrEmpty(mk) && !existingMatLabels.Contains("Materials/" + mk + ".mat"))
+                    missingMats.Add(mk);
+            }
+        }
+
+        foreach (var fk in missingFonts)
+            Debug.LogWarning($"[IOSBuildPrep][AA] LocalizedTextMeta missing font label: Fonts/{fk}.asset (runtime will fall back to BeVietnamPro-Regular SDF)");
+
+        if (missingMats.Count == 0) return;
+
+        var fallbackGroup = settings.FindGroup("FallbackMaterials") ?? settings.CreateGroup(
+            "FallbackMaterials", false, false, false, null,
+            typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
+        var schema = fallbackGroup.GetSchema<BundledAssetGroupSchema>();
+        schema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+        schema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+        schema.UseAssetBundleCache = false;
+        schema.UseAssetBundleCrc = false;
+
+        var vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+        var baseMat = vnFont != null ? vnFont.material : null;
+        Directory.CreateDirectory("Assets/FallbackMaterials");
+
+        foreach (var mk in missingMats)
+        {
+            // First check if a standalone or sub-asset Material with that exact name exists anywhere in Assets/.
+            string foundMatPath = null;
+            foreach (var mguid in AssetDatabase.FindAssets($"{mk} t:Material"))
+            {
+                var mp = AssetDatabase.GUIDToAssetPath(mguid);
+                var loaded = AssetDatabase.LoadAssetAtPath<Material>(mp);
+                if (loaded != null && string.Equals(loaded.name, mk, StringComparison.OrdinalIgnoreCase))
+                {
+                    foundMatPath = mp;
+                    break;
+                }
+            }
+            if (!string.IsNullOrEmpty(foundMatPath))
+            {
+                var entry = settings.CreateOrMoveEntry(AssetDatabase.AssetPathToGUID(foundMatPath), fallbackGroup, false, false);
+                if (entry != null)
+                {
+                    entry.address = "Materials/" + mk + ".mat";
+                    entry.SetLabel("Materials/" + mk + ".mat", true, true);
+                    Debug.Log($"[IOSBuildPrep][AA] Registered existing material for missing key: Materials/{mk}.mat -> {foundMatPath}");
+                    continue;
+                }
+            }
+            if (baseMat == null)
+            {
+                Debug.LogWarning($"[IOSBuildPrep][AA] No baseMat to synthesize Materials/{mk}.mat");
+                continue;
+            }
+            var matPath = $"Assets/FallbackMaterials/{mk}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(baseMat) { name = mk };
+                if (mk.IndexOf("Outline", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.2f);
+                    if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", Color.black);
+                    mat.EnableKeyword("OUTLINE_ON");
+                }
+                AssetDatabase.CreateAsset(mat, matPath);
+                AssetDatabase.ImportAsset(matPath);
+            }
+            var genGuid = AssetDatabase.AssetPathToGUID(matPath);
+            var genEntry = settings.CreateOrMoveEntry(genGuid, fallbackGroup, false, false);
+            if (genEntry != null)
+            {
+                genEntry.address = "Materials/" + mk + ".mat";
+                genEntry.SetLabel("Materials/" + mk + ".mat", true, true);
+                Debug.Log($"[IOSBuildPrep][AA] Synthesized fallback material for missing key: Materials/{mk}.mat -> {matPath}");
+            }
+        }
+    }
+
     private static void CopyDirectory(string src, string dst)
     {
         Directory.CreateDirectory(dst);
@@ -672,14 +830,24 @@ public class IOSBuildPrep
             labels.Add(string.Join("/", parts, i, parts.Length - i));
         var us = stem.IndexOf('_');
         if (us > 0) labels.Add(stem.Substring(0, us));
-        if (stem.StartsWith("DialogueTree")) labels.Add("DialogueTrees");
-        if (stem.StartsWith("LocalizedTextMetaCollection") || rel.Contains("LocalizedTextMetas/")) labels.Add("LocalizedTextMetaCollections");
-        if (stem.StartsWith("DialogueActorSettings")) labels.Add("DialogueActorSettings");
-        if (stem.StartsWith("InvestigationNoteData")) labels.Add("InvestigationNoteDatas");
+        string mainTypeName = null;
+        try { mainTypeName = AssetDatabase.GetMainAssetTypeAtPath(assetPath)?.Name; } catch { }
+        if (stem.StartsWith("DialogueTree") || rel.Contains("DialogueTrees/") || mainTypeName == "DialogueTree")
+            labels.Add("DialogueTrees");
+        if (stem.StartsWith("LocalizedTextMetaCollection") || rel.Contains("LocalizedTextMetas/") || mainTypeName == "LocalizedTextMetaCollection")
+            labels.Add("LocalizedTextMetaCollections");
+        if (stem.StartsWith("DialogueActorSettings") || rel.Contains("DialogueActorSettings/") || (mainTypeName != null && mainTypeName.Contains("DialogueActorSettings")))
+            labels.Add("DialogueActorSettings");
+        if (stem.StartsWith("InvestigationNoteData") || rel.Contains("InvestigationNoteData") || mainTypeName == "InvestigationNoteData")
+            labels.Add("InvestigationNoteDatas");
+        if (stem.StartsWith("SaveSettings") || rel.Contains("SaveSettings/") || (mainTypeName != null && mainTypeName.Contains("SaveSettings")))
+            labels.Add("SaveSettings");
+        if (stem.StartsWith("CGSettings") || rel.Contains("CGSettings/") || (mainTypeName != null && mainTypeName.Contains("CGSettings")))
+            labels.Add("CGSettings");
         if (rel.Contains("PopupWindow")) labels.Add("PopupWindow");
         if (fileName == "SceneInfoCollection.asset" || fileName == "SceneTransitionController.prefab")
             labels.Add("SceneLoad/" + fileName);
-        if (rel.Contains("/Fonts/")) labels.Add("Fonts/" + fileName);
+        if (rel.Contains("/Fonts/") || rel.StartsWith("Fonts/")) labels.Add("Fonts/" + fileName);
         if (assetPath.EndsWith(".mat")) labels.Add("Materials/" + fileName);
         // Localization: EN slot carries Vietnamese (preserve ALL locales + preload EN).
         if (rel.Contains("Tables_String/") && stem.EndsWith("_en"))

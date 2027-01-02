@@ -13,6 +13,19 @@ extern "C" void RegisterSuspendCallback(void (*callback)(bool))
     }
     gSuspendCallback = callback;
 
+    // Ensure iOS plays game audio even if hardware silent switch is toggled on.
+    NSError *sessionErr = nil;
+    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:&sessionErr];
+    if (sessionErr)
+    {
+        NSLog(@"[FMOD-IOS] AVAudioSession setCategory error: %@", sessionErr);
+    }
+    sessionErr = nil;
+    if (![[AVAudioSession sharedInstance] setActive:TRUE error:&sessionErr])
+    {
+        NSLog(@"[FMOD-IOS] AVAudioSession setActive error: %@", sessionErr);
+    }
+
     [[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil usingBlock:^(NSNotification *notification)
     {
         AVAudioSessionInterruptionType type = (AVAudioSessionInterruptionType)[[notification.userInfo valueForKey:AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
@@ -82,6 +95,7 @@ extern "C" void RegisterSuspendCallback(void (*callback)(bool))
         }
         
         NSError *errorMessage = nullptr;
+        [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
         if (![[AVAudioSession sharedInstance] setActive:TRUE error:&errorMessage])
         {
             if ([errorMessage code] == AVAudioSessionErrorCodeCannotStartPlaying)

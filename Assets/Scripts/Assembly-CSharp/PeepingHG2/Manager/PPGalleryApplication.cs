@@ -289,19 +289,20 @@ namespace PeepingHG2.Manager
 				m_IsLeaving = true;
 				UnsubscribeDialogueEvents();
 				UnsubscribeEscapeInput();
-				AudioManager.StopVoice();
-				ReplayAudio.End();
-				AudioManager.StopMusic(0f);
-				m_SceneBuilder.LoadAndBuildAsync(m_SceneService.GetSingleSceneName(SceneType.MainMenu)).Forget();
+				AudioManager?.StopVoice();
+				ReplayAudio?.End();
+				AudioManager?.StopMusic(0f);
+				m_SceneBuilder?.LoadAndBuildAsync(m_SceneService.GetSingleSceneName(SceneType.MainMenu)).Forget();
 			}
 		}
 
 		private void UnsubscribeDialogueEvents()
 		{
-			if (!(Singleton<PPCoreApplication>.Instance == null))
+			var core = Singleton<PPCoreApplication>.Instance;
+			if (core != null && core.DialogueService != null)
 			{
-				Singleton<PPCoreApplication>.Instance.DialogueService.OnDialogueEnd -= HandleDialogueEnd;
-				Singleton<PPCoreApplication>.Instance.DialogueService.OnDialogueStop -= HandleDialogueStop;
+				core.DialogueService.OnDialogueEnd -= HandleDialogueEnd;
+				core.DialogueService.OnDialogueStop -= HandleDialogueStop;
 			}
 		}
 

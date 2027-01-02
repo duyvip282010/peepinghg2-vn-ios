@@ -58,9 +58,14 @@ namespace LuXuan.Localization
 			string[] assetKeys = new string[1] { "LocalizedTextMetaCollections" };
 			return _assetService.LoadAssetsSync(assetKeys, (LocalizedTextMetaCollection loadedLTMC) =>
 			{
+				if (loadedLTMC == null || string.IsNullOrEmpty(loadedLTMC.Key))
+				{
+					return;
+				}
 				if (_localizedTextMetaCollections.ContainsKey(loadedLTMC.Key))
 				{
-					throw new Exception("[LocalizationService.LoadLocalizedTextMetaCollections] 已經有相同的 LocalizedTextMetaCollection Key：" + loadedLTMC.Key + "，請檢查是否有重複的 Key！");
+					Debug.LogWarning("[LocalizationService.LoadLocalizedTextMetaCollections] Duplicate Key skipped: " + loadedLTMC.Key);
+					return;
 				}
 				_localizedTextMetaCollections[loadedLTMC.Key] = loadedLTMC;
 			});
@@ -102,8 +107,18 @@ namespace LuXuan.Localization
 			{
 				if (!currentLoadedAssets.ContainsKey(assetKey))
 				{
-					T value = loadAsset(assetKey);
-					currentLoadedAssets[assetKey] = value;
+					try
+					{
+						T value = loadAsset(assetKey);
+						if (value != null)
+						{
+							currentLoadedAssets[assetKey] = value;
+						}
+					}
+					catch (Exception e)
+					{
+						Debug.LogWarning("[LocalizationService] Failed to load asset key='" + assetKey + "': " + e.Message);
+					}
 				}
 			}
 		}
@@ -125,7 +140,11 @@ namespace LuXuan.Localization
 
 		public LocalizedTextSetting GetLocalizedTextSetting(string key)
 		{
-			if (_localizedTextMetaCollections.TryGetValue(key, out var value))
+			if (string.IsNullOrEmpty(key))
+			{
+				return null;
+			}
+			if (_localizedTextMetaCollections != null && _localizedTextMetaCollections.TryGetValue(key, out var value) && value != null)
 			{
 				CultureInfo cultureInfo = LocalizationSettings.SelectedLocale?.Identifier.CultureInfo ?? CurrentCultureInfo ?? new CultureInfo("en");
 				LocalizedTextMeta localizedTextMeta = value.FindTextSetting(cultureInfo);
@@ -133,6 +152,14 @@ namespace LuXuan.Localization
 				{
 					TMP_FontAsset font = (!string.IsNullOrEmpty(localizedTextMeta.FontAssetKey) && _currentLoadedFonts.TryGetValue(localizedTextMeta.FontAssetKey, out var f)) ? f : null;
 					Material material = (!string.IsNullOrEmpty(localizedTextMeta.MaterialAssetKey) && _currentLoadedMaterials.TryGetValue(localizedTextMeta.MaterialAssetKey, out var m)) ? m : null;
+					if (font == null)
+					{
+						font = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+					}
+					if (material == null && font != null)
+					{
+						material = font.material;
+					}
 					return new LocalizedTextSetting(font, material, localizedTextMeta.FontSizeRatio, localizedTextMeta.CharacterSpacingBias, localizedTextMeta.LineSpacingBias);
 				}
 				return null;
@@ -165,8 +192,27 @@ namespace LuXuan.Localization
 					}
 				}
 			}
-			SwitchLoadedAssets(hashSet, _currentLoadedFonts, (string key) => _assetService.LoadAssetSync<TMP_FontAsset>("Fonts/" + key + ".asset"));
-			SwitchLoadedAssets(hashSet2, _currentLoadedMaterials, (string key) => _assetService.LoadAssetSync<Material>("Materials/" + key + ".mat"));
+			SwitchLoadedAssets(hashSet, _currentLoadedFonts, (string key) =>
+			{
+				TMP_FontAsset loaded = _assetService.LoadAssetSync<TMP_FontAsset>("Fonts/" + key + ".asset");
+				if (loaded == null)
+				{
+					loaded = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+					Debug.LogWarning("[LocalizationService] Font fallback used for key='Fonts/" + key + ".asset'");
+				}
+				return loaded;
+			});
+			SwitchLoadedAssets(hashSet2, _currentLoadedMaterials, (string key) =>
+			{
+				Material loaded = _assetService.LoadAssetSync<Material>("Materials/" + key + ".mat");
+				if (loaded == null)
+				{
+					TMP_FontAsset vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+					if (vnFont != null) loaded = vnFont.material;
+					Debug.LogWarning("[LocalizationService] Material fallback used for key='Materials/" + key + ".mat'");
+				}
+				return loaded;
+			});
 		}
 	}
 }

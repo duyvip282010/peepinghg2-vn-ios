@@ -289,6 +289,12 @@ namespace FMODUnity
             FMOD.RESULT initResult = FMOD.RESULT.OK;
             Settings fmodSettings = Settings.Instance;
             currentPlatform = fmodSettings.FindCurrentPlatform();
+            if (currentPlatform == null)
+            {
+                Debug.LogError("[FMOD-IOS] FindCurrentPlatform() returned NULL! Creating emergency PlatformDefault.");
+                currentPlatform = ScriptableObject.CreateInstance<PlatformDefault>();
+                currentPlatform.AffirmProperties();
+            }
 
             int sampleRate = currentPlatform.SampleRate;
             int realChannels = Math.Min(currentPlatform.RealChannelCount, 256);
@@ -297,6 +303,7 @@ namespace FMODUnity
             int dspBufferCount = currentPlatform.DSPBufferCount;
             FMOD.SPEAKERMODE speakerMode = currentPlatform.SpeakerMode;
             FMOD.OUTPUTTYPE outputType = currentPlatform.GetOutputType();
+            Debug.Log($"[FMOD-IOS] Init platform={currentPlatform.DisplayName} output={outputType} sampleRate={sampleRate} real={realChannels} virt={virtualChannels} import={fmodSettings.ImportType} loadType={fmodSettings.BankLoadType}");
 
             FMOD.ADVANCEDSETTINGS advancedSettings = new FMOD.ADVANCEDSETTINGS();
             advancedSettings.randomSeed = (uint)DateTime.UtcNow.Ticks;
@@ -1107,9 +1114,11 @@ retry:
                     }
 
                     WaitForAllSampleLoading();
+                    Debug.Log("[FMOD-IOS] Banks loaded OK: count=" + loadedBanks.Count + " [" + string.Join(", ", loadedBanks.Keys) + "]");
                 }
                 catch (BankLoadException e)
                 {
+                    Debug.LogError("[FMOD-IOS] BankLoadException: " + e.Message);
                     RuntimeUtils.DebugLogException(e);
                 }
             }

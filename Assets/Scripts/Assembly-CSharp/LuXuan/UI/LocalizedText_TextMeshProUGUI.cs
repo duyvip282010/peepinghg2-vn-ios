@@ -40,9 +40,18 @@ namespace LuXuan.UI
 			if (textProperty.HasTextSetting())
 			{
 				LocalizedTextSetting textSetting = textProperty.TextSetting;
-				font = textSetting.Font;
-				fontSharedMaterial = textSetting.Material;
-				fontSize = _oriFontSize * textSetting.FontSizeRatio;
+				if (textSetting.Font != null)
+				{
+					font = textSetting.Font;
+				}
+				if (textSetting.Material != null)
+				{
+					fontSharedMaterial = textSetting.Material;
+				}
+				if (textSetting.FontSizeRatio > 0.01f)
+				{
+					fontSize = _oriFontSize * textSetting.FontSizeRatio;
+				}
 				characterSpacing = _oriCharacterSpacing + textSetting.CharacterSpacingBias;
 				lineSpacing = _oriLineSpacing + textSetting.LineSpacingBias;
 			}

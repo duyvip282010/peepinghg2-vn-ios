@@ -611,6 +611,13 @@ namespace FMODUnity
             PopulatePlatformsFromAsset();
 
             DefaultPlatform = Platforms.FirstOrDefault(platform => platform is PlatformDefault);
+            if (DefaultPlatform == null)
+            {
+                DefaultPlatform = CreatePlatformInstance<PlatformDefault>(PlatformDefault.ConstIdentifier);
+                DefaultPlatform.AffirmProperties();
+                AddPlatform(DefaultPlatform);
+                Debug.LogWarning("[FMOD-IOS] DefaultPlatform missing in asset — created runtime PlatformDefault fallback.");
+            }
             PlayInEditorPlatform = Platforms.FirstOrDefault(platform => platform is PlatformPlayInEditor);
 
 #if UNITY_EDITOR
@@ -658,6 +665,10 @@ namespace FMODUnity
 
         private void PopulatePlatformsFromAsset()
         {
+            // Snapshot serialized Platforms list before clearing: AssetRipper exports
+            // FMODStudioSettingsPlatform*.asset as separate files, so Resources.LoadAll
+            // on iOS runtime returns empty while this.Platforms still holds all 12 objects.
+            Platform[] serializedBackup = Platforms.Where(p => p != null).ToArray();
             Platforms.Clear();
 
 #if UNITY_EDITOR
@@ -667,6 +678,11 @@ namespace FMODUnity
 #else
             Platform[] assetPlatforms = Resources.LoadAll<Platform>(SettingsAssetName);
 #endif
+            if ((assetPlatforms == null || assetPlatforms.Length == 0) && serializedBackup.Length > 0)
+            {
+                assetPlatforms = serializedBackup;
+                Debug.Log("[FMOD-IOS] Loaded " + assetPlatforms.Length + " platforms from serialized Settings.Platforms fallback.");
+            }
 
             foreach (Platform newPlatform in assetPlatforms)
             {

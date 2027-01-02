@@ -18,13 +18,20 @@ namespace PeepingHG2.DialogueSystem.NodeCanvas
 		public DialogueTreeProvider_NodeCanvas(IAssetService assetService)
 		{
 			_assetService = assetService;
-			_dialogueTrees = LoadDialogueTrees(assetService);
+			_dialogueTrees = LoadDialogueTrees(assetService) ?? new List<DialogueTree>();
+			if (_dialogueTrees.Count == 0)
+			{
+				UnityEngine.Debug.LogError("[DialogueTreeProvider_NodeCanvas] Loaded 0 DialogueTrees for label 'DialogueTrees'!");
+			}
 			foreach (DialogueTree dialogueTree in _dialogueTrees)
 			{
+				if (dialogueTree == null) continue;
 				string name = dialogueTree.name;
+				if (string.IsNullOrEmpty(name)) continue;
 				if (_dialogueTreeDict.ContainsKey(name))
 				{
-					throw new Exception("[DialogueTreeProvider_NodeCanvas] 已經有相同的對話樹：" + name + "，請檢查兩個對話樹是否設置到同個名稱！");
+					UnityEngine.Debug.LogWarning("[DialogueTreeProvider_NodeCanvas] Duplicate DialogueTree name skipped: " + name);
+					continue;
 				}
 				_dialogueTreeDict[name] = dialogueTree;
 			}
@@ -33,22 +40,33 @@ namespace PeepingHG2.DialogueSystem.NodeCanvas
 		private IList<DialogueTree> LoadDialogueTrees(IAssetService assetService)
 		{
 			string[] assetKeys = new string[1] { "DialogueTrees" };
-			return assetService.LoadAssetsSync<DialogueTree>(assetKeys);
+			return assetService.LoadAssetsSync<DialogueTree>(assetKeys) ?? new List<DialogueTree>();
 		}
 
 		public void Dispose()
 		{
-			_assetService.ReleaseAsset(_dialogueTrees);
+			if (_dialogueTrees != null)
+			{
+				_assetService?.ReleaseAsset(_dialogueTrees);
+			}
 		}
 
 		public bool TryGet(string id, out DialogueTree dialogueTree)
 		{
+			if (string.IsNullOrEmpty(id))
+			{
+				dialogueTree = null;
+				return false;
+			}
 			return _dialogueTreeDict.TryGetValue(id, out dialogueTree);
 		}
 
 		public void RegisterReferencedTree(DialogueTree dialogueTree)
 		{
-			_dialogueTreeDict.TryAdd(dialogueTree.name, dialogueTree);
+			if (dialogueTree != null && !string.IsNullOrEmpty(dialogueTree.name))
+			{
+				_dialogueTreeDict.TryAdd(dialogueTree.name, dialogueTree);
+			}
 		}
 
 		public IEnumerable<DialogueTree> GetAll()

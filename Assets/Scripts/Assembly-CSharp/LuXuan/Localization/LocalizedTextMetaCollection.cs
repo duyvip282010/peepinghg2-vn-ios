@@ -15,7 +15,21 @@ namespace LuXuan.Localization
 
 		public LocalizedTextMeta FindTextSetting(CultureInfo cultureInfo)
 		{
-			return _textSettings.Find((LocalizedTextMeta x) => x.Locale != null && x.Locale.Identifier.CultureInfo == cultureInfo);
+			if (_textSettings == null || _textSettings.Count == 0)
+			{
+				return default;
+			}
+			if (cultureInfo != null)
+			{
+				var exact = _textSettings.Find((LocalizedTextMeta x) => x.Locale != null && x.Locale.Identifier.CultureInfo == cultureInfo);
+				if (!exact.Equals(default(LocalizedTextMeta))) return exact;
+				var lang = cultureInfo.TwoLetterISOLanguageName;
+				var byLang = _textSettings.Find((LocalizedTextMeta x) => x.Locale != null && x.Locale.Identifier.CultureInfo != null && x.Locale.Identifier.CultureInfo.TwoLetterISOLanguageName == lang);
+				if (!byLang.Equals(default(LocalizedTextMeta))) return byLang;
+			}
+			var en = _textSettings.Find((LocalizedTextMeta x) => x.Locale != null && x.Locale.Identifier.Code == "en");
+			if (!en.Equals(default(LocalizedTextMeta))) return en;
+			return _textSettings[0];
 		}
 
 		public override string ToString()

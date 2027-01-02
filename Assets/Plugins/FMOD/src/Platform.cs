@@ -988,7 +988,8 @@ namespace FMODUnity
         private static List<CodecChannelCount> staticCodecChannels = new List<CodecChannelCount>()
         {
             new CodecChannelCount { format = CodecType.FADPCM, channels = 32 },
-            new CodecChannelCount { format = CodecType.Vorbis, channels = 0 },
+            new CodecChannelCount { format = CodecType.Vorbis, channels = 32 },
+            new CodecChannelCount { format = CodecType.Opus, channels = 16 },
         };
 
         [Serializable]

@@ -27,20 +27,54 @@ namespace LuXuan.AssetManagement.Unity
 
 		public TObject LoadAssetSync<TObject>(string assetKey)
 		{
-			AsyncOperationHandle<TObject> handle = Addressables.LoadAssetAsync<TObject>(assetKey);
-			handle.WaitForCompletion();
-			TObject result = handle.Result;
-			AddLoadedHandle(result, handle);
-			return result;
+			if (string.IsNullOrEmpty(assetKey))
+			{
+				return default;
+			}
+			try
+			{
+				AsyncOperationHandle<TObject> handle = Addressables.LoadAssetAsync<TObject>(assetKey);
+				handle.WaitForCompletion();
+				if (handle.Status == AsyncOperationStatus.Succeeded)
+				{
+					TObject result = handle.Result;
+					AddLoadedHandle(result, handle);
+					return result;
+				}
+				Debug.LogWarning("[AssetService] LoadAssetSync failed for key='" + assetKey + "': " + handle.OperationException?.Message);
+				ReleaseAssetHandle(handle);
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[AssetService] LoadAssetSync exception for key='" + assetKey + "': " + e.Message);
+			}
+			return default;
 		}
 
 		public IList<TObject> LoadAssetsSync<TObject>(IList<string> assetKeys, Action<TObject> onLoaded = null)
 		{
-			AsyncOperationHandle<IList<TObject>> handle = Addressables.LoadAssetsAsync(assetKeys, onLoaded, Addressables.MergeMode.Union, releaseDependenciesOnFailure: true);
-			handle.WaitForCompletion();
-			IList<TObject> result = handle.Result;
-			AddLoadedHandle(result, handle);
-			return result;
+			if (assetKeys == null || assetKeys.Count == 0)
+			{
+				return new List<TObject>();
+			}
+			try
+			{
+				AsyncOperationHandle<IList<TObject>> handle = Addressables.LoadAssetsAsync(assetKeys, onLoaded, Addressables.MergeMode.Union, releaseDependenciesOnFailure: false);
+				handle.WaitForCompletion();
+				if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+				{
+					IList<TObject> result = handle.Result;
+					AddLoadedHandle(result, handle);
+					return result;
+				}
+				Debug.LogWarning("[AssetService] LoadAssetsSync failed for keys=[" + string.Join(",", assetKeys) + "]: " + handle.OperationException?.Message);
+				ReleaseAssetHandle(handle);
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[AssetService] LoadAssetsSync exception for keys=[" + string.Join(",", assetKeys) + "]: " + e.Message);
+			}
+			return new List<TObject>();
 		}
 
 		public async UniTask<TObject> LoadAssetAsync<TObject>(string assetKey)

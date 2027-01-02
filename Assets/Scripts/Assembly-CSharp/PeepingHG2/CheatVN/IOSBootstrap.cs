@@ -1,13 +1,14 @@
-// PeepingHG2 VN iOS — clean touch & memory bootstrap for iPhone 7 Plus and up.
-// - NO MakeTmpStyle/Activator.CreateInstance crash (TMP Settings is valid natively).
-// - Safe-area round Pause/Close (II) + KeyMaking Hold (KT) buttons with smooth
-//   anti-aliased circles; injects virtual Keyboard Escape even on physical iPhone.
-// - Ensures BeVietnamPro-Regular SDF stays in TMP fallback table on newly loaded bundles.
+// PeepingHG2 VN iOS — clean touch, audio diagnostics & memory bootstrap (v10).
+// - Safe-area round Pause/Close (II) + KeyMaking Hold (KT) buttons.
+// - Keeps BeVietnamPro-Regular SDF in TMP fallback table on newly loaded bundles.
 // - Reactive low-memory cleanup (Application.lowMemory) prevents iPhone 7 Plus Jetsam kills.
-// - Minimal unobtrusive error pill (hidden unless an actual Error/Exception fires).
+// - Collapsible corner error pill (! N): keeps FIRST 4 unique root-cause errors + latest 2
+//   so the original cause (e.g. FMOD init / Addressables) is NEVER overwritten by cascades.
+//   Starts collapsed so gameplay/CGs stay completely clean; tap to view/copy/clear!
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -36,13 +37,25 @@ namespace PeepingHG2.CheatVN
             PPCheatMenuVN.EnsureInstance();
         }
 
-        private string _lastError = "";
+        private readonly List<string> _firstErrors = new List<string>();
+        private readonly List<string> _recentErrors = new List<string>();
+        private readonly HashSet<string> _seenConds = new HashSet<string>();
+        private int _totalErrorCount;
+        private bool _logOpen;
+        private bool _logDirty;
+
+        private GameObject _badgeGo;
+        private Text _badgeText;
+        private GameObject _panelGo;
         private Text _errorText;
+
         private TMP_FontAsset _vnFont;
+        private Font _uiFont;
         private Sprite _circleSprite;
         private RectTransform _canvasRt;
         private RectTransform _pauseRt;
         private RectTransform _checkRt;
+        private RectTransform _badgeRt;
         private Keyboard _virtualKeyboard;
         private float _lastLowMemCleanup;
 
@@ -57,10 +70,12 @@ namespace PeepingHG2.CheatVN
 
             _circleSprite = PPCheatMenuVN.CreateCircleSprite(128);
             _vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+            _uiFont = Resources.Load<Font>("BeVietnamPro-Regular")
+                ?? Font.CreateDynamicFontFromOSFont("Arial", 26);
             SceneManager.sceneLoaded += OnSceneLoaded;
 
             BuildUi();
-            BuildErrorPill();
+            BuildErrorOverlay();
             EnsureVnFontFallbackOnce();
         }
 
@@ -73,8 +88,23 @@ namespace PeepingHG2.CheatVN
 
         private void OnLogMessage(string cond, string stack, LogType type)
         {
-            if (type == LogType.Exception || type == LogType.Error)
-                _lastError = cond + "\n" + string.Join("\n", (stack ?? "").Split('\n').Take(4));
+            if (type != LogType.Exception && type != LogType.Error) return;
+            _totalErrorCount++;
+            string sceneName = "";
+            try { sceneName = SceneManager.GetActiveScene().name; } catch { }
+            string shortStack = string.Join("\n", (stack ?? "").Split('\n').Take(4));
+            string entry = $"[{sceneName}] {cond}\n{shortStack}";
+
+            if (_seenConds.Add(cond) && _firstErrors.Count < 4)
+            {
+                _firstErrors.Add(entry);
+            }
+            else
+            {
+                _recentErrors.Add(entry);
+                if (_recentErrors.Count > 2) _recentErrors.RemoveAt(0);
+            }
+            _logDirty = true;
         }
 
         private void OnLowMemory()
@@ -107,14 +137,39 @@ namespace PeepingHG2.CheatVN
             _prevHeld = _keyMakingHeld;
             if (Cursor.visible) Cursor.visible = false;
 
-            if (_errorText != null)
+            if (_logDirty)
             {
-                bool show = !string.IsNullOrEmpty(_lastError);
-                if (_errorText.gameObject.activeSelf != show)
-                    _errorText.gameObject.SetActive(show);
-                if (show)
-                    _errorText.text = "[iOS v9] " + SceneManager.GetActiveScene().name + "\n" + _lastError;
+                _logDirty = false;
+                RefreshErrorUi();
             }
+        }
+
+        private void RefreshErrorUi()
+        {
+            bool hasErr = _totalErrorCount > 0;
+            if (_badgeGo != null && _badgeGo.activeSelf != hasErr)
+                _badgeGo.SetActive(hasErr);
+            if (_badgeText != null)
+                _badgeText.text = $"! {_totalErrorCount}";
+            if (_errorText != null)
+                _errorText.text = BuildCombinedLog();
+        }
+
+        private string BuildCombinedLog()
+        {
+            var sb = new StringBuilder();
+            sb.Append($"[iOS v10] {SceneManager.GetActiveScene().name} | errors={_totalErrorCount}\n");
+            for (int i = 0; i < _firstErrors.Count; i++)
+            {
+                sb.Append($"--- ROOT #{i + 1} ---\n");
+                sb.Append(_firstErrors[i]).Append('\n');
+            }
+            for (int i = 0; i < _recentErrors.Count; i++)
+            {
+                sb.Append($"--- RECENT #{i + 1} ---\n");
+                sb.Append(_recentErrors[i]).Append('\n');
+            }
+            return sb.ToString();
         }
 
         private Keyboard GetOrCreateKeyboard()
@@ -161,11 +216,16 @@ namespace PeepingHG2.CheatVN
 
         private void PositionButtonsForSafeArea()
         {
-            if (_canvasRt == null || _pauseRt == null || _checkRt == null) return;
-            _pauseRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
-                new Vector2(860f, 440f), _pauseRt.sizeDelta, _canvasRt);
-            _checkRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
-                new Vector2(860f, -410f), _checkRt.sizeDelta, _canvasRt);
+            if (_canvasRt == null) return;
+            if (_pauseRt != null)
+                _pauseRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                    new Vector2(860f, 440f), _pauseRt.sizeDelta, _canvasRt);
+            if (_checkRt != null)
+                _checkRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                    new Vector2(860f, -410f), _checkRt.sizeDelta, _canvasRt);
+            if (_badgeRt != null)
+                _badgeRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                    new Vector2(-870f, 465f), _badgeRt.sizeDelta, _canvasRt);
         }
 
         private Button MakeRound(Transform parent, string label, out RectTransform rt)
@@ -193,12 +253,11 @@ namespace PeepingHG2.CheatVN
             txt.fontSize = 36;
             txt.color = Color.white;
             txt.raycastTarget = false;
-            txt.font = Resources.Load<Font>("BeVietnamPro-Regular")
-                ?? Font.CreateDynamicFontFromOSFont("Arial", 36);
+            txt.font = _uiFont;
             return btn;
         }
 
-        private void BuildErrorPill()
+        private void BuildErrorOverlay()
         {
             var canvas = new GameObject("IOS Debug Canvas").AddComponent<Canvas>();
             canvas.transform.SetParent(transform, false);
@@ -207,21 +266,103 @@ namespace PeepingHG2.CheatVN
             var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvas.gameObject.AddComponent<GraphicRaycaster>();
 
-            var go = new GameObject("ErrorText");
-            go.transform.SetParent(canvas.transform, false);
-            var rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(20f, -20f);
-            rt.sizeDelta = new Vector2(1500f, 260f);
-            _errorText = go.AddComponent<Text>();
-            _errorText.fontSize = 24;
-            _errorText.color = new Color(1f, 0.85f, 0.35f, 0.95f);
+            // Collapsed corner badge (hidden unless errors occur).
+            _badgeGo = new GameObject("ErrBadge");
+            _badgeGo.transform.SetParent(canvas.transform, false);
+            _badgeRt = _badgeGo.AddComponent<RectTransform>();
+            _badgeRt.anchorMin = _badgeRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _badgeRt.pivot = new Vector2(0.5f, 0.5f);
+            _badgeRt.sizeDelta = new Vector2(110f, 52f);
+            var bImg = _badgeGo.AddComponent<Image>();
+            bImg.color = new Color(0.75f, 0.18f, 0.15f, 0.85f);
+            var bBtn = _badgeGo.AddComponent<Button>();
+            bBtn.targetGraphic = bImg;
+            bBtn.onClick.AddListener(() =>
+            {
+                _logOpen = !_logOpen;
+                _panelGo.SetActive(_logOpen);
+                if (_logOpen && _errorText != null) _errorText.text = BuildCombinedLog();
+            });
+            var btGo = new GameObject("Txt");
+            btGo.transform.SetParent(_badgeGo.transform, false);
+            var btRt = btGo.AddComponent<RectTransform>();
+            btRt.anchorMin = Vector2.zero; btRt.anchorMax = Vector2.one;
+            btRt.offsetMin = btRt.offsetMax = Vector2.zero;
+            _badgeText = btGo.AddComponent<Text>();
+            _badgeText.font = _uiFont;
+            _badgeText.fontSize = 26;
+            _badgeText.color = Color.white;
+            _badgeText.alignment = TextAnchor.MiddleCenter;
+            _badgeText.raycastTarget = false;
+            _badgeGo.SetActive(false);
+
+            // Expandable log panel (starts hidden!).
+            _panelGo = new GameObject("ErrPanel");
+            _panelGo.transform.SetParent(canvas.transform, false);
+            var prt = _panelGo.AddComponent<RectTransform>();
+            prt.anchorMin = new Vector2(0.5f, 0.5f);
+            prt.anchorMax = new Vector2(0.5f, 0.5f);
+            prt.sizeDelta = new Vector2(1580f, 820f);
+            _panelGo.AddComponent<Image>().color = new Color(0.05f, 0.06f, 0.10f, 0.94f);
+
+            MakePanelBtn(_panelGo.transform, "Copy", new Vector2(-220f, 360f), new Color(0.18f, 0.45f, 0.78f, 1f), () =>
+            {
+                GUIUtility.systemCopyBuffer = BuildCombinedLog();
+            });
+            MakePanelBtn(_panelGo.transform, "Clear", new Vector2(-20f, 360f), new Color(0.45f, 0.35f, 0.15f, 1f), () =>
+            {
+                _firstErrors.Clear(); _recentErrors.Clear(); _seenConds.Clear();
+                _totalErrorCount = 0; _logOpen = false;
+                _panelGo.SetActive(false); RefreshErrorUi();
+            });
+            MakePanelBtn(_panelGo.transform, "Close", new Vector2(180f, 360f), new Color(0.75f, 0.22f, 0.20f, 1f), () =>
+            {
+                _logOpen = false; _panelGo.SetActive(false);
+            });
+
+            var textGo = new GameObject("ErrorText");
+            textGo.transform.SetParent(_panelGo.transform, false);
+            var trt = textGo.AddComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(28f, 24f);
+            trt.offsetMax = new Vector2(-28f, -96f);
+            _errorText = textGo.AddComponent<Text>();
+            _errorText.fontSize = 21;
+            _errorText.color = new Color(1f, 0.88f, 0.45f, 0.98f);
             _errorText.raycastTarget = false;
-            _errorText.font = Resources.Load<Font>("BeVietnamPro-Regular")
-                ?? Font.CreateDynamicFontFromOSFont("Arial", 24);
-            go.SetActive(false);
+            _errorText.font = _uiFont;
+            _errorText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _errorText.verticalOverflow = VerticalWrapMode.Truncate;
+            _panelGo.SetActive(false);
+
+            PositionButtonsForSafeArea();
+        }
+
+        private void MakePanelBtn(Transform parent, string label, Vector2 pos, Color bgCol, System.Action onClick)
+        {
+            var go = new GameObject("LogBtn_" + label);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(170f, 58f);
+            var img = go.AddComponent<Image>();
+            img.color = bgCol;
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+            var tgo = new GameObject("Label");
+            tgo.transform.SetParent(go.transform, false);
+            var trt = tgo.AddComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = trt.offsetMax = Vector2.zero;
+            var txt = tgo.AddComponent<Text>();
+            txt.text = label; txt.font = _uiFont; txt.fontSize = 26;
+            txt.color = Color.white; txt.alignment = TextAnchor.MiddleCenter;
+            txt.raycastTarget = false;
         }
 
         private void EnsureVnFontFallbackOnce()
