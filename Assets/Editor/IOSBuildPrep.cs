@@ -67,6 +67,8 @@ public class IOSBuildPrep
     // ---------------- 1. URP 17.2 ----------------
     private static void FixRenderPipelineAndFeatures()
     {
+        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
         var urpAsset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/MonoBehaviour/UniversalRP.asset");
         var globalSettings = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/MonoBehaviour/UniversalRenderPipelineGlobalSettings.asset");
         var pkgPostProcess = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
@@ -259,6 +261,8 @@ public class IOSBuildPrep
     // ---------------- 2. TMP Settings & Vietnamese Font ----------------
     private static TMP_FontAsset EnsureTmpSettingsAndVietnameseFont()
     {
+        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
         var settings = TMP_Settings.instance;
         if (settings == null)
         {
