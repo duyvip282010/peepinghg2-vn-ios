@@ -97,7 +97,8 @@ namespace PeepingHG2.SceneManagement
 			await UniTask.Yield();
 			// Reclaim MainMenu memory BEFORE additive GameplayCore + OpeningCinematic load on iPhone 7 Plus (3GB RAM).
 			UnityEngine.Debug.Log($"[SCENE-FLOW] Reclaiming unused assets after {sceneName}");
-			await UnityEngine.Resources.UnloadUnusedAssets();
+			var unloadOp = UnityEngine.Resources.UnloadUnusedAssets();
+			while (unloadOp != null && !unloadOp.isDone) await UniTask.Yield();
 			GC.Collect();
 			await UniTask.Yield();
 			UnityEngine.Debug.Log($"[SCENE-FLOW] BuildSceneAsync start: {sceneName}");
