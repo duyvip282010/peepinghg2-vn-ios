@@ -123,9 +123,18 @@ namespace PeepingHG2.View
 				m_SkipView.gameObject.SetActive(value: true);
 				m_SkipView.OnSkip += HandleSkip;
 			}
-			m_Director.time = 0.0;
-			m_Director.Play();
-			m_Director.Evaluate();
+			try
+			{
+				m_Director.time = 0.0;
+				m_Director.Play();
+				m_Director.Evaluate();
+			}
+			catch (System.Exception ex)
+			{
+				PPLog.Error("[PPOpeningCinematicView] Director.Play/Evaluate exception: " + ex.Message);
+				Finish();
+				return;
+			}
 			if (m_Cover != null)
 			{
 				m_Cover.SetActive(value: false);

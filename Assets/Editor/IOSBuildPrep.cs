@@ -561,7 +561,7 @@ public class IOSBuildPrep
             AssetDatabase.Refresh();
             Debug.Log("[IOSBuildPrep][AA] Removed duplicate Assets/StreamingAssets/aa (using Library/com.unity.addressables/aa/iOS).");
         }
-        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v13 from Library/com.unity.addressables/aa/iOS).");
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v14 from Library/com.unity.addressables/aa/iOS).");
     }
 
     private static void BuildAddressables()
@@ -597,25 +597,57 @@ public class IOSBuildPrep
             foreach (var dir in Directory.GetDirectories(bundlesRoot))
             {
                 var groupName = Path.GetFileName(dir);
-                var group = settings.FindGroup(groupName) ?? settings.CreateGroup(
-                    groupName, false, false, false, null,
-                    typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
-                var schema = group.GetSchema<BundledAssetGroupSchema>();
-                schema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackTogether;
-                schema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
-                schema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
-                schema.UseAssetBundleCache = false;
-                schema.UseAssetBundleCrc = false;
-
                 var dirNorm = dir.Replace('\\', '/');
-                foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                var dirFiles = Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+                    .Where(f => !f.EndsWith(".meta") && !f.EndsWith(".mp4"))
+                    .OrderBy(f => f, StringComparer.Ordinal)
+                    .ToList();
+                long totalBytes = dirFiles.Sum(f => new FileInfo(f).Length);
+                bool splitLarge = totalBytes > 40L * 1024L * 1024L;
+                const long maxChunkBytes = 18L * 1024L * 1024L;
+                int chunkIdx = 0;
+                long chunkBytes = 0;
+                AddressableAssetGroup curGroup = null;
+
+                AddressableAssetGroup EnsureBundleGroup(string gn)
                 {
-                    if (file.EndsWith(".meta")) continue;
-                    if (file.EndsWith(".mp4")) continue; // Linux editor cannot import H264 VideoClip
+                    var g = settings.FindGroup(gn) ?? settings.CreateGroup(
+                        gn, false, false, false, null,
+                        typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
+                    var s = g.GetSchema<BundledAssetGroupSchema>();
+                    s.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackTogether;
+                    s.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+                    s.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+                    s.UseAssetBundleCache = false;
+                    s.UseAssetBundleCrc = false;
+                    return g;
+                }
+
+                if (!splitLarge)
+                {
+                    curGroup = EnsureBundleGroup(groupName);
+                }
+                else
+                {
+                    curGroup = EnsureBundleGroup($"{groupName}_p{chunkIdx:00}");
+                    Debug.Log($"[IOSBuildPrep][AA] Splitting large group '{groupName}' ({totalBytes / (1024f * 1024f):F1} MiB) into ~18 MiB chunks for iPhone 7 Plus RAM safety!");
+                }
+
+                foreach (var file in dirFiles)
+                {
+                    var fLen = new FileInfo(file).Length;
+                    if (splitLarge && chunkBytes > 0 && chunkBytes + fLen > maxChunkBytes)
+                    {
+                        chunkIdx++;
+                        chunkBytes = 0;
+                        curGroup = EnsureBundleGroup($"{groupName}_p{chunkIdx:00}");
+                    }
+                    chunkBytes += fLen;
+
                     var assetPath = file.Replace('\\', '/');
                     var guid = AssetDatabase.AssetPathToGUID(assetPath);
                     if (string.IsNullOrEmpty(guid)) continue;
-                    var entry = settings.CreateOrMoveEntry(guid, group, false, false);
+                    var entry = settings.CreateOrMoveEntry(guid, curGroup, false, false);
                     if (entry == null) continue;
                     var rel = assetPath.Substring(dirNorm.Length + 1);
                     entry.address = rel.StartsWith("Main/") ? "Assets/" + rel : rel;
@@ -624,6 +656,8 @@ public class IOSBuildPrep
                         foreach (var g in gl) entry.SetLabel(g, true, true);
                     entries++;
                 }
+                if (splitLarge)
+                    Debug.Log($"[IOSBuildPrep][AA] Split '{groupName}' into {chunkIdx + 1} chunks.");
             }
         }
 
@@ -974,40 +1008,48 @@ public class IOSBuildPrep
         }
         Debug.Log($"[IOSBuildPrep][AA] Prefab index: totalPrefabs={prefabGuidSet.Count} bySkelGuid={prefabBySkelGuid.Count} byNormName={prefabByNormName.Count}");
 
+        static bool IsNonSceneUiPrefab(string path)
+        {
+            return !string.IsNullOrEmpty(path) && (path.Contains("/webpage_") || path.Contains("/computer-view-"));
+        }
+
         string ResolvePrefabFor(string curGuid, string hintId)
         {
-            // 1) Current GUID already points to a real prefab?
+            // 1) Current GUID already points to a real CG/Portrait/Spine prefab?
             if (!string.IsNullOrEmpty(curGuid) && prefabGuidSet.Contains(curGuid))
-                return AssetDatabase.GUIDToAssetPath(curGuid);
+            {
+                var p = AssetDatabase.GUIDToAssetPath(curGuid);
+                if (!IsNonSceneUiPrefab(p)) return p;
+            }
 
             // 2) Current GUID in assetreference_guid_map.json?
             if (!string.IsNullOrEmpty(curGuid) && oldGuidToPath.TryGetValue(curGuid, out var mappedPath))
             {
-                if (mappedPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) && File.Exists(mappedPath))
+                if (mappedPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) && File.Exists(mappedPath) && !IsNonSceneUiPrefab(mappedPath))
                     return mappedPath;
                 if (mappedPath.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
                 {
                     var skelGuid = AssetDatabase.AssetPathToGUID(mappedPath);
-                    if (!string.IsNullOrEmpty(skelGuid) && prefabBySkelGuid.TryGetValue(skelGuid, out var bySkel))
+                    if (!string.IsNullOrEmpty(skelGuid) && prefabBySkelGuid.TryGetValue(skelGuid, out var bySkel) && !IsNonSceneUiPrefab(bySkel))
                         return bySkel;
                     var mappedNorm = NormalizeStem(Path.GetFileNameWithoutExtension(mappedPath));
-                    if (prefabByNormName.TryGetValue(mappedNorm, out var ml) && ml.Count > 0)
+                    if (prefabByNormName.TryGetValue(mappedNorm, out var ml) && ml.Count > 0 && !IsNonSceneUiPrefab(ml[0]))
                         return ml[0];
                 }
             }
 
             // 3) Current GUID itself is a SkeletonDataAsset GUID?
-            if (!string.IsNullOrEmpty(curGuid) && prefabBySkelGuid.TryGetValue(curGuid, out var directSkel))
+            if (!string.IsNullOrEmpty(curGuid) && prefabBySkelGuid.TryGetValue(curGuid, out var directSkel) && !IsNonSceneUiPrefab(directSkel))
                 return directSkel;
 
             // 4) Match hintId (CGId / Actor / CatalogId) normalized stem!
             var hn = NormalizeStem(hintId);
             if (!string.IsNullOrEmpty(hn))
             {
-                if (prefabByNormName.TryGetValue(hn, out var exact) && exact.Count > 0)
+                if (prefabByNormName.TryGetValue(hn, out var exact) && exact.Count > 0 && !IsNonSceneUiPrefab(exact[0]))
                     return exact[0];
                 // Also try matching with Portrait suffix for character portraits.
-                if (prefabByNormName.TryGetValue(hn + "portrait", out var port) && port.Count > 0)
+                if (prefabByNormName.TryGetValue(hn + "portrait", out var port) && port.Count > 0 && !IsNonSceneUiPrefab(port[0]))
                     return port[0];
             }
             return null;
@@ -1181,6 +1223,127 @@ public class IOSBuildPrep
                     Debug.LogWarning("[IOSBuildPrep][AA] Could not locate PPOpeningCinematicLoader block in 1F_Hall.unity");
                 }
             }
+        }
+
+        // ---------- H. Register ALL SharedTableData GUIDs & Table Labels (fixes ALL 'No translation found' + white boxes!) ----------
+        var sharedGroup = settings.FindGroup("LocalizationSharedData") ?? settings.CreateGroup(
+            "LocalizationSharedData", false, false, false, null,
+            typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
+        var shSchema = sharedGroup.GetSchema<BundledAssetGroupSchema>();
+        shSchema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackTogether;
+        shSchema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+        shSchema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+        shSchema.UseAssetBundleCache = false;
+        shSchema.UseAssetBundleCrc = false;
+
+        int sharedCount = 0;
+        var registeredTableGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sharedGuidToNoDash = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sharedGuidToName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var shGuid in AssetDatabase.FindAssets("t:SharedTableData"))
+        {
+            var shPath = AssetDatabase.GUIDToAssetPath(shGuid);
+            if (string.IsNullOrEmpty(shPath) || shPath.StartsWith("Packages/")) continue;
+            var shObj = AssetDatabase.LoadAssetAtPath<ScriptableObject>(shPath);
+            if (shObj == null) continue;
+
+            var so = new SerializedObject(shObj);
+            string tblName = so.FindProperty("m_TableCollectionName")?.stringValue ?? "";
+            string rawGuid = so.FindProperty("m_TableCollectionNameGuidString")?.stringValue ?? "";
+            if (string.IsNullOrEmpty(rawGuid) && File.Exists(shPath))
+            {
+                try
+                {
+                    var y = File.ReadAllText(shPath);
+                    var m = Regex.Match(y, @"m_TableCollectionNameGuidString:\s*([0-9a-fA-F-]{32,36})");
+                    if (m.Success) rawGuid = m.Groups[1].Value;
+                    if (string.IsNullOrEmpty(tblName))
+                    {
+                        var nm = Regex.Match(y, @"m_TableCollectionName:\s*(.+)$", RegexOptions.Multiline);
+                        if (nm.Success) tblName = nm.Groups[1].Value.Trim();
+                    }
+                }
+                catch { }
+            }
+
+            var entry = settings.FindAssetEntry(shGuid) ?? settings.CreateOrMoveEntry(shGuid, sharedGroup, false, false);
+            if (entry == null) continue;
+            if (string.IsNullOrEmpty(entry.address))
+                entry.address = "LocalizationShared/" + Path.GetFileName(shPath);
+
+            entry.SetLabel("Localization", true, true);
+            entry.SetLabel("SharedTableData", true, true);
+            if (!string.IsNullOrEmpty(tblName))
+            {
+                entry.SetLabel(tblName, true, true);
+                entry.SetLabel(tblName + " Shared Data", true, true);
+                sharedGuidToName[shGuid] = tblName;
+            }
+            if (!string.IsNullOrEmpty(rawGuid))
+            {
+                var normD = rawGuid.Trim().ToLowerInvariant();
+                var noDash = normD.Replace("-", "");
+                entry.SetLabel(noDash, true, true);
+                entry.SetLabel(normD, true, true);
+                registeredTableGuids.Add(noDash);
+                sharedGuidToNoDash[shGuid] = noDash;
+                Debug.Log($"[IOSBuildPrep][AA] SharedTableData OK: name='{tblName}' key={noDash} path={shPath}");
+            }
+            addrGuids.Add(shGuid);
+            sharedCount++;
+        }
+
+        // Also ensure EVERY StringTable & AssetTable carries its exact TableName_locale, TableName, Locale-code, and Guid_locale labels!
+        int locTblCount = 0;
+        foreach (var filter in new[] { "t:StringTable", "t:AssetTable" })
+        {
+            string kind = filter == "t:StringTable" ? "StringTable" : "AssetTable";
+            foreach (var tg in AssetDatabase.FindAssets(filter))
+            {
+                var tp = AssetDatabase.GUIDToAssetPath(tg);
+                if (string.IsNullOrEmpty(tp) || tp.StartsWith("Packages/")) continue;
+                var tObj = AssetDatabase.LoadAssetAtPath<ScriptableObject>(tp);
+                if (tObj == null) continue;
+                var so = new SerializedObject(tObj);
+                string code = so.FindProperty("m_LocaleId")?.FindPropertyRelative("m_Code")?.stringValue ?? "";
+                var shRef = so.FindProperty("m_SharedData")?.objectReferenceValue;
+                string shAssetGuid = shRef != null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(shRef)) : "";
+                string tblName = (!string.IsNullOrEmpty(shAssetGuid) && sharedGuidToName.TryGetValue(shAssetGuid, out var sn)) ? sn : "";
+                string noDash = (!string.IsNullOrEmpty(shAssetGuid) && sharedGuidToNoDash.TryGetValue(shAssetGuid, out var sd)) ? sd : "";
+
+                var entry = settings.FindAssetEntry(tg) ?? settings.CreateOrMoveEntry(tg, sharedGroup, false, false);
+                if (entry == null) continue;
+                entry.SetLabel("Localization", true, true);
+                entry.SetLabel(kind, true, true);
+                if (!string.IsNullOrEmpty(code))
+                {
+                    entry.SetLabel("Locale-" + code, true, true);
+                    entry.SetLabel(kind + "-" + code, true, true);
+                    if (code == "en") entry.SetLabel("Preload", true, true);
+                }
+                if (!string.IsNullOrEmpty(tblName))
+                {
+                    entry.SetLabel(tblName, true, true);
+                    if (!string.IsNullOrEmpty(code))
+                        entry.SetLabel($"{tblName}_{code}", true, true);
+                }
+                if (!string.IsNullOrEmpty(noDash) && !string.IsNullOrEmpty(code))
+                    entry.SetLabel($"{noDash}_{code}", true, true);
+                locTblCount++;
+            }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] Localization SharedTableData={sharedCount}, Tables(String+Asset)={locTblCount}");
+        foreach (var probeG in new[]
+        {
+            "8da0524c560aac54dac9ef63409befa8", // Logo
+            "f1d0d906c4652c54288800c408f33b80", // UI
+            "3657e4b0b20ab374dacd27794598a9b8", // X (SNS)
+            "29756c128b5359a42bdf8a976e7d543a", // 1F_Hall
+            "3bdb0ee7efa6dc4419cca377b74860ec", // 1F_Hall
+        })
+        {
+            Debug.Log($"[IOSBuildPrep][AA] SharedTableData PROBE {probeG}: registered={registeredTableGuids.Contains(probeG)}");
         }
 
         AssetDatabase.SaveAssets();

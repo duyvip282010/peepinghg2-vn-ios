@@ -70,6 +70,7 @@ namespace PeepingHG2.View
 
 		private async UniTaskVoid PlayAsync(PPSimpleEvent onComplete)
 		{
+			Debug.Log("[PPOpeningCinematicLoader] show_cover");
 			ShowCover();
 			if (m_Prefab == null || !m_Prefab.RuntimeKeyIsValid())
 			{
@@ -78,6 +79,7 @@ namespace PeepingHG2.View
 				return;
 			}
 			s_PreloadRequested = false;
+			Debug.Log("[PPOpeningCinematicLoader] load_start guid=" + m_Prefab.AssetGUID);
 			StartLoad();
 			try
 			{
@@ -97,18 +99,40 @@ namespace PeepingHG2.View
 				Finish(onComplete);
 				return;
 			}
-			m_Instance = UnityEngine.Object.Instantiate(m_Handle.Result);
-			PPOpeningCinematicView component = m_Instance.GetComponent<PPOpeningCinematicView>();
+			Debug.Log("[PPOpeningCinematicLoader] load_ok instantiating");
+			PPOpeningCinematicView component = null;
+			try
+			{
+				m_Instance = UnityEngine.Object.Instantiate(m_Handle.Result);
+				component = m_Instance.GetComponent<PPOpeningCinematicView>();
+			}
+			catch (Exception ex)
+			{
+				PPLog.Error("[PPOpeningCinematicLoader] instantiate exception: " + ex.Message);
+				Finish(onComplete);
+				return;
+			}
 			if (component == null)
 			{
 				PPLog.Error("[PPOpeningCinematicLoader] 開場動畫 prefab 根物件上沒有 PPOpeningCinematicView，直接跳過開場動畫");
 				Finish(onComplete);
 				return;
 			}
-			component.Play(() =>
+			Debug.Log("[PPOpeningCinematicLoader] play_start");
+			try
 			{
+				component.Play(() =>
+				{
+					Debug.Log("[PPOpeningCinematicLoader] play_complete");
+					Finish(onComplete);
+				});
+			}
+			catch (Exception ex)
+			{
+				PPLog.Error("[PPOpeningCinematicLoader] component.Play exception: " + ex.Message);
 				Finish(onComplete);
-			});
+				return;
+			}
 			HideCover();
 		}
 

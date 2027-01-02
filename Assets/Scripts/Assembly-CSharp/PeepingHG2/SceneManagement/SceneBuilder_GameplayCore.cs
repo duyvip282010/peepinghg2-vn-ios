@@ -92,9 +92,17 @@ namespace PeepingHG2.SceneManagement
 
 		private async UniTask LoadAndBuildAsync_Other(SceneType sceneType, string sceneName)
 		{
+			UnityEngine.Debug.Log($"[SCENE-FLOW] LoadSingle start: {sceneName} ({sceneType})");
 			await _sceneService.LoadSceneAsync_Single(sceneName);
 			await UniTask.Yield();
+			// Reclaim MainMenu memory BEFORE additive GameplayCore + OpeningCinematic load on iPhone 7 Plus (3GB RAM).
+			UnityEngine.Debug.Log($"[SCENE-FLOW] Reclaiming unused assets after {sceneName}");
+			await UnityEngine.Resources.UnloadUnusedAssets();
+			GC.Collect();
+			await UniTask.Yield();
+			UnityEngine.Debug.Log($"[SCENE-FLOW] BuildSceneAsync start: {sceneName}");
 			try { await _sceneBuilderContainer.BuildSceneAsync(sceneType, sceneName); } catch (Exception e) { UnityEngine.Debug.LogException(e); }
+			UnityEngine.Debug.Log($"[SCENE-FLOW] BuildSceneAsync done: {sceneName}");
 		}
 	}
 }

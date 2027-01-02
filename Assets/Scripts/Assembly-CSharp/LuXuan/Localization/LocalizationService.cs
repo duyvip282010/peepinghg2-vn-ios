@@ -194,6 +194,11 @@ namespace LuXuan.Localization
 			}
 			SwitchLoadedAssets(hashSet, _currentLoadedFonts, (string key) =>
 			{
+				// On iOS, VN always uses BeVietnamPro-Regular SDF (Cubic_11 / DOSGothic are not in iOS bundles).
+				if (key == "Cubic_11" || key == "DOSGothic")
+				{
+					return Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
+				}
 				TMP_FontAsset loaded = _assetService.LoadAssetSync<TMP_FontAsset>("Fonts/" + key + ".asset");
 				if (loaded == null)
 				{
