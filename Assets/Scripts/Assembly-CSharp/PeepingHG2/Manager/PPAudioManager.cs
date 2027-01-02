@@ -117,7 +117,13 @@ namespace PeepingHG2.Manager
 			}
 			catch (EventNotFoundException)
 			{
+				UnityEngine.Debug.LogError($"[FMOD-IOS] PlayLoop '{trackId}' EventNotFound guid={eventRef.Guid}");
 				PPLog.Warning($"[PPAudioManager] 軌道 {trackId} 找不到 event（guid: {eventRef.Guid}），這次不播。" + " 請確認對應的 bank 已載入、且 FMOD Studio 有 build 過。");
+				return;
+			}
+			catch (Exception ex)
+			{
+				UnityEngine.Debug.LogError($"[FMOD-IOS] PlayLoop '{trackId}' CreateAudio failed: {ex.Message}");
 				return;
 			}
 			if (instance.isValid())
@@ -132,7 +138,12 @@ namespace PeepingHG2.Manager
 					instance.setVolume(0f);
 					loopTrack.FadeInCts = new CancellationTokenSource();
 				}
-				instance.start();
+				RESULT startRes = instance.start();
+				UnityEngine.Debug.Log($"[FMOD-IOS] PlayLoop '{trackId}' guid={eventRef.Guid} startRes={startRes}");
+				if (startRes != RESULT.OK)
+				{
+					UnityEngine.Debug.LogError($"[FMOD-IOS] PlayLoop '{trackId}' start FAILED: {startRes}");
+				}
 				_loopTracks[trackId] = loopTrack;
 				if (loopTrack.FadeInCts != null)
 				{

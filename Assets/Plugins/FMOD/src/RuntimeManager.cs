@@ -303,6 +303,12 @@ namespace FMODUnity
             int dspBufferCount = currentPlatform.DSPBufferCount;
             FMOD.SPEAKERMODE speakerMode = currentPlatform.SpeakerMode;
             FMOD.OUTPUTTYPE outputType = currentPlatform.GetOutputType();
+#if UNITY_IOS && !UNITY_EDITOR
+            if (outputType == FMOD.OUTPUTTYPE.AUTODETECT)
+            {
+                outputType = FMOD.OUTPUTTYPE.COREAUDIO;
+            }
+#endif
             Debug.Log($"[FMOD-IOS] Init platform={currentPlatform.DisplayName} output={outputType} sampleRate={sampleRate} real={realChannels} virt={virtualChannels} import={fmodSettings.ImportType} loadType={fmodSettings.BankLoadType}");
 
             FMOD.ADVANCEDSETTINGS advancedSettings = new FMOD.ADVANCEDSETTINGS();
@@ -1021,7 +1027,14 @@ retry:
 #endif // (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
                 {
                     LoadedBank loadedBank = new LoadedBank();
+                    bool exists = File.Exists(bankPath);
+                    long fsize = exists ? new FileInfo(bankPath).Length : -1;
                     FMOD.RESULT loadResult = Instance.studioSystem.loadBankFile(bankPath, FMOD.Studio.LOAD_BANK_FLAGS.NORMAL, out loadedBank.Bank);
+                    Debug.Log($"[FMOD-IOS] loadBank '{bankName}' exists={exists} size={fsize} result={loadResult} path={bankPath}");
+                    if (loadResult != FMOD.RESULT.OK && loadResult != FMOD.RESULT.ERR_EVENT_ALREADY_LOADED)
+                    {
+                        Debug.LogError($"[FMOD-IOS] BANK FAIL '{bankName}': {loadResult} ({FMOD.Error.String(loadResult)})");
+                    }
                     Instance.RegisterLoadedBank(loadedBank, bankPath, bankId, loadSamples, loadResult);
                     Instance.loadingBanksRef--;
                 }
@@ -1562,6 +1575,57 @@ retry:
             {
                 return instance != null && instance.studioSystem.isValid();
             }
+        }
+
+        public static string GetIosAudioDiag()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                sb.Append($"initEx={(initException == null ? "none" : initException.Message)} ");
+                if (instance == null || !instance.studioSystem.isValid())
+                {
+                    sb.Append("studioValid=false ");
+                    return sb.ToString();
+                }
+                instance.coreSystem.getOutput(out var outType);
+                instance.coreSystem.getNumDrivers(out var nDrv);
+                instance.coreSystem.getDriver(out var drv);
+                instance.coreSystem.getSoftwareFormat(out var sr, out var spk, out var raw);
+                instance.coreSystem.getChannelsPlaying(out var chTotal, out var chReal);
+                sb.Append($"plat={instance.currentPlatform?.DisplayName} out={outType} drv={drv}/{nDrv} sr={sr} spk={spk} ch={chTotal}/{chReal} ");
+                sb.Append($"banks={instance.loadedBanks.Count}[{string.Join(",", instance.loadedBanks.Keys)}] ");
+                if (instance.coreSystem.getMasterChannelGroup(out var mcg) == FMOD.RESULT.OK && mcg.hasHandle())
+                {
+                    mcg.getVolume(out var mv);
+                    mcg.getMute(out var mm);
+                    sb.Append($"mcgVol={mv:F2}/mute={mm} ");
+                }
+                if (instance.studioSystem.getBus("bus:/", out var bus) == FMOD.RESULT.OK && bus.isValid())
+                {
+                    bus.getVolume(out var bv);
+                    bus.getMute(out var bm);
+                    sb.Append($"bus:/={bv:F2}/mute={bm} ");
+                }
+                if (instance.studioSystem.getVCA("vca:/BGM", out var vca) == FMOD.RESULT.OK && vca.isValid())
+                {
+                    vca.getVolume(out var vv);
+                    sb.Append($"vca:/BGM={vv:F2} ");
+                }
+                if (instance.studioSystem.getBus("bus:/BGM", out var bbus) == FMOD.RESULT.OK && bbus.isValid())
+                {
+                    bbus.getVolume(out var bbv);
+                    bbus.getMute(out var bbm);
+                    sb.Append($"bus:/BGM={bbv:F2}/mute={bbm} ");
+                }
+                sb.Append($"listeners={StudioListener.ListenerCount} ");
+                sb.Append($"isMuted={instance.isMuted}");
+            }
+            catch (Exception e)
+            {
+                sb.Append("diagErr=" + e.Message);
+            }
+            return sb.ToString();
         }
 
         public static bool HaveAllBanksLoaded

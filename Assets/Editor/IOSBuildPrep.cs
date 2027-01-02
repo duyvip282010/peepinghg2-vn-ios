@@ -539,25 +539,32 @@ public class IOSBuildPrep
             AssetDatabase.Refresh();
             Debug.Log("[IOSBuildPrep][AA] Removed duplicate Assets/StreamingAssets/aa (using Library/com.unity.addressables/aa/iOS).");
         }
-        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v10 from Library/com.unity.addressables/aa/iOS).");
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v11 from Library/com.unity.addressables/aa/iOS).");
     }
 
     private static void BuildAddressables()
     {
         var settings = GetOrCreateAddressablesSettings();
 
-        // Original AssetReference GUID -> exported asset path map.
+        // Original AssetReference GUID -> exported asset path map (both directions).
         var guidLabels = new Dictionary<string, List<string>>();
+        var oldGuidToPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var mapPath = Path.Combine(Directory.GetCurrentDirectory(), "assetreference_guid_map.json");
         if (File.Exists(mapPath))
         {
             var json = File.ReadAllText(mapPath);
             foreach (Match m in Regex.Matches(json, "\"([0-9a-f]{32})\"\\s*:\\s*\"([^\"]+)\""))
             {
+                var oldGuid = m.Groups[1].Value;
                 var assetPath = m.Groups[2].Value.Replace('\\', '/');
+                oldGuidToPath[oldGuid] = assetPath;
+                // Do NOT attach AssetReferenceGameObject GUID labels onto _SkeletonData.asset!
+                // (They are ScriptableObjects, not GameObject prefabs — caused HCG load failures!)
+                if (assetPath.EndsWith("_SkeletonData.asset", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (!guidLabels.TryGetValue(assetPath, out var list))
                     guidLabels[assetPath] = list = new List<string>();
-                list.Add(m.Groups[1].Value);
+                list.Add(oldGuid);
             }
         }
 
@@ -643,6 +650,11 @@ public class IOSBuildPrep
         // so LocalizationService never throws InvalidKeyException at Logo startup!
         EnsureLocalizedTextMaterials(settings);
 
+        // Repair ALL AssetTable entries (e.g. Logo_HornyDoge_EN GUID 25e3e56a... outside AssetBundles),
+        // ALL Spine CG/Portrait AssetReferenceGameObjects (repoint from _SkeletonData.asset to real .prefab),
+        // Comic/ItemShowcase catalogs, and PPOpeningCinematicLoader in 1F_Hall.unity!
+        RepairAssetTablesAndReferences(settings, oldGuidToPath);
+
         // Also include BeVietnamPro-Regular SDF in its own Local group if needed.
         settings.BuildAddressablesWithPlayerBuild =
             AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
@@ -704,6 +716,445 @@ public class IOSBuildPrep
         Debug.Log("[IOSBuildPrep][AA] Build OK: " + result.OutputPath
             + " | lib catalog.bin=" + File.Exists(Path.Combine(libAaDir, "catalog.bin"))
             + " | lib catalog.json=" + File.Exists(Path.Combine(libAaDir, "catalog.json")));
+
+        // Log top 10 largest bundles for iPhone 7 Plus (3GB RAM) memory visibility.
+        if (Directory.Exists(libAaDir))
+        {
+            var bundles = Directory.GetFiles(libAaDir, "*.bundle", SearchOption.AllDirectories)
+                .Select(p => new FileInfo(p))
+                .OrderByDescending(f => f.Length)
+                .Take(10)
+                .ToList();
+            foreach (var b in bundles)
+                Debug.Log($"[IOSBuildPrep][AA] Bundle size: {b.Length / (1024f * 1024f):F1} MiB — {b.Name}");
+        }
+    }
+
+    private static string NormalizeStem(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        s = s.Trim();
+        if (s.StartsWith("SkeletonGraphic (", StringComparison.OrdinalIgnoreCase) && s.EndsWith(")"))
+            s = s.Substring("SkeletonGraphic (".Length, s.Length - "SkeletonGraphic (".Length - 1);
+        if (s.EndsWith("_SkeletonData", StringComparison.OrdinalIgnoreCase))
+            s = s.Substring(0, s.Length - "_SkeletonData".Length);
+        return Regex.Replace(s.ToLowerInvariant(), @"[^a-z0-9]+", "");
+    }
+
+    private static void RepairAssetTablesAndReferences(
+        AddressableAssetSettings settings,
+        Dictionary<string, string> oldGuidToPath)
+    {
+        // ---------- A. Index all Sprite assets (original m_RenderDataKey GUID + stem) ----------
+        var origSpriteGuidToRealGuid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var spritePathByStem = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var spGuid in AssetDatabase.FindAssets("t:Sprite"))
+        {
+            var spPath = AssetDatabase.GUIDToAssetPath(spGuid);
+            if (string.IsNullOrEmpty(spPath) || spPath.StartsWith("Packages/")) continue;
+            var stem = Path.GetFileNameWithoutExtension(spPath);
+            if (!spritePathByStem.ContainsKey(stem)) spritePathByStem[stem] = spPath;
+            if (spPath.EndsWith(".asset", StringComparison.OrdinalIgnoreCase) && File.Exists(spPath))
+            {
+                try
+                {
+                    var txt = File.ReadAllText(spPath);
+                    foreach (Match m in Regex.Matches(txt, @"\b([0-9a-f]{32}):\s*21300000\b"))
+                        origSpriteGuidToRealGuid[m.Groups[1].Value] = spGuid;
+                }
+                catch { }
+            }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] Sprite index: m_RenderDataKey={origSpriteGuidToRealGuid.Count} stems={spritePathByStem.Count}");
+
+        // Build lookup of every GUID already registered in Addressables (plus labels).
+        var addrGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var addrLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in settings.groups)
+        {
+            if (g == null) continue;
+            foreach (var e in g.entries)
+            {
+                if (e == null) continue;
+                if (!string.IsNullOrEmpty(e.guid)) addrGuids.Add(e.guid);
+                if (e.labels != null) foreach (var l in e.labels) addrLabels.Add(l);
+            }
+        }
+
+        var localizedAssetsGroup = settings.FindGroup("LocalizedAssets") ?? settings.CreateGroup(
+            "LocalizedAssets", false, false, false, null,
+            typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
+        var laSchema = localizedAssetsGroup.GetSchema<BundledAssetGroupSchema>();
+        laSchema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackTogether;
+        laSchema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
+        laSchema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
+        laSchema.UseAssetBundleCache = false;
+        laSchema.UseAssetBundleCrc = false;
+
+        string EnsureInAddressables(string guid, string path, string prefix)
+        {
+            if (string.IsNullOrEmpty(guid)) return null;
+            if (addrGuids.Contains(guid)) return guid;
+            if (string.IsNullOrEmpty(path)) path = AssetDatabase.GUIDToAssetPath(guid);
+            if (string.IsNullOrEmpty(path)) return null;
+            var entry = settings.CreateOrMoveEntry(guid, localizedAssetsGroup, false, false);
+            if (entry != null)
+            {
+                if (string.IsNullOrEmpty(entry.address))
+                    entry.address = prefix + Path.GetFileName(path);
+                addrGuids.Add(guid);
+                return guid;
+            }
+            return null;
+        }
+
+        // ---------- B. Audit & repair ALL AssetTables (fixes Logo/MainMenu 103 InvalidKeyExceptions) ----------
+        int atTotal = 0, atOk = 0, atFixed = 0, atMissing = 0;
+        var atMissingSamples = new List<string>();
+        foreach (var tblGuid in AssetDatabase.FindAssets("t:AssetTable"))
+        {
+            var tblPath = AssetDatabase.GUIDToAssetPath(tblGuid);
+            var tblObj = AssetDatabase.LoadAssetAtPath<ScriptableObject>(tblPath);
+            if (tblObj == null) continue;
+            var so = new SerializedObject(tblObj);
+            var dataProp = so.FindProperty("m_TableData");
+            if (dataProp == null || !dataProp.isArray) continue;
+
+            // Optional key lookup from SharedData.
+            var keyById = new Dictionary<long, string>();
+            var sharedProp = so.FindProperty("m_SharedData");
+            if (sharedProp != null && sharedProp.objectReferenceValue != null)
+            {
+                var sharedSo = new SerializedObject(sharedProp.objectReferenceValue);
+                var entriesProp = sharedSo.FindProperty("m_Entries");
+                if (entriesProp != null && entriesProp.isArray)
+                {
+                    for (int k = 0; k < entriesProp.arraySize; k++)
+                    {
+                        var se = entriesProp.GetArrayElementAtIndex(k);
+                        var sid = se.FindPropertyRelative("m_Id")?.longValue ?? 0;
+                        var skey = se.FindPropertyRelative("m_Key")?.stringValue ?? "";
+                        if (!string.IsNullOrEmpty(skey)) keyById[sid] = skey;
+                    }
+                }
+            }
+
+            bool dirty = false;
+            for (int i = 0; i < dataProp.arraySize; i++)
+            {
+                var elem = dataProp.GetArrayElementAtIndex(i);
+                var locProp = elem.FindPropertyRelative("m_Localized");
+                if (locProp == null) continue;
+                var curGuid = locProp.stringValue;
+                if (string.IsNullOrEmpty(curGuid)) continue;
+                atTotal++;
+
+                if (addrGuids.Contains(curGuid) || addrLabels.Contains(curGuid))
+                {
+                    atOk++;
+                    continue;
+                }
+
+                // 1) Exists directly in AssetDatabase (e.g. Assets/Sprite/*.asset outside AssetBundles)?
+                var directPath = AssetDatabase.GUIDToAssetPath(curGuid);
+                if (!string.IsNullOrEmpty(directPath))
+                {
+                    EnsureInAddressables(curGuid, directPath, "LocalizedAssets/");
+                    atFixed++;
+                    continue;
+                }
+
+                // 2) Match original AssetRipper m_RenderDataKey GUID!
+                if (origSpriteGuidToRealGuid.TryGetValue(curGuid, out var realGuid))
+                {
+                    var rp = AssetDatabase.GUIDToAssetPath(realGuid);
+                    if (!string.IsNullOrEmpty(rp))
+                    {
+                        EnsureInAddressables(realGuid, rp, "LocalizedAssets/");
+                        locProp.stringValue = realGuid;
+                        dirty = true;
+                        atFixed++;
+                        continue;
+                    }
+                }
+
+                // 3) Match entry key stem against Sprite assets.
+                var idVal = elem.FindPropertyRelative("m_Id")?.longValue ?? 0;
+                keyById.TryGetValue(idVal, out var entryKey);
+                if (!string.IsNullOrEmpty(entryKey) && spritePathByStem.TryGetValue(entryKey, out var stemPath))
+                {
+                    var sguid = AssetDatabase.AssetPathToGUID(stemPath);
+                    if (!string.IsNullOrEmpty(sguid))
+                    {
+                        EnsureInAddressables(sguid, stemPath, "LocalizedAssets/");
+                        locProp.stringValue = sguid;
+                        dirty = true;
+                        atFixed++;
+                        continue;
+                    }
+                }
+
+                atMissing++;
+                if (atMissingSamples.Count < 25)
+                    atMissingSamples.Add($"{tblObj.name}:{entryKey ?? idVal.ToString()}={curGuid}");
+            }
+            if (dirty)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(tblObj);
+            }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] AssetTable audit: total={atTotal} ok={atOk} fixed={atFixed} missing={atMissing}");
+        foreach (var s in atMissingSamples)
+            Debug.LogWarning("[IOSBuildPrep][AA] AssetTable MISSING: " + s);
+
+        // ---------- C. Index ALL .prefab files (by skeletonDataAsset GUID + normalized stem) ----------
+        var prefabBySkelGuid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var prefabByNormName = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var prefabGuidSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var skelRefRx = new Regex(@"skeletonDataAsset:\s*\{fileID:\s*\d+,\s*guid:\s*([0-9a-f]{32})", RegexOptions.IgnoreCase);
+
+        foreach (var pfGuid in AssetDatabase.FindAssets("t:Prefab"))
+        {
+            var pfPath = AssetDatabase.GUIDToAssetPath(pfGuid);
+            if (string.IsNullOrEmpty(pfPath) || pfPath.StartsWith("Packages/")) continue;
+            prefabGuidSet.Add(pfGuid);
+
+            var norm = NormalizeStem(Path.GetFileNameWithoutExtension(pfPath));
+            if (!string.IsNullOrEmpty(norm))
+            {
+                if (!prefabByNormName.TryGetValue(norm, out var plist))
+                    prefabByNormName[norm] = plist = new List<string>();
+                plist.Add(pfPath);
+            }
+
+            if (pfPath.Contains("SkeletonGraphic") || pfPath.Contains("/CG/") || pfPath.Contains("/Portrait/") || pfPath.Contains("gallery-"))
+            {
+                try
+                {
+                    var y = File.ReadAllText(pfPath);
+                    foreach (Match m in skelRefRx.Matches(y))
+                    {
+                        var sg = m.Groups[1].Value;
+                        if (!prefabBySkelGuid.ContainsKey(sg) || pfPath.Contains("/Main/Prefab/CG/") || pfPath.Contains("/Main/Prefab/Portrait/"))
+                            prefabBySkelGuid[sg] = pfPath;
+                    }
+                }
+                catch { }
+            }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] Prefab index: totalPrefabs={prefabGuidSet.Count} bySkelGuid={prefabBySkelGuid.Count} byNormName={prefabByNormName.Count}");
+
+        string ResolvePrefabFor(string curGuid, string hintId)
+        {
+            // 1) Current GUID already points to a real prefab?
+            if (!string.IsNullOrEmpty(curGuid) && prefabGuidSet.Contains(curGuid))
+                return AssetDatabase.GUIDToAssetPath(curGuid);
+
+            // 2) Current GUID in assetreference_guid_map.json?
+            if (!string.IsNullOrEmpty(curGuid) && oldGuidToPath.TryGetValue(curGuid, out var mappedPath))
+            {
+                if (mappedPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) && File.Exists(mappedPath))
+                    return mappedPath;
+                if (mappedPath.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
+                {
+                    var skelGuid = AssetDatabase.AssetPathToGUID(mappedPath);
+                    if (!string.IsNullOrEmpty(skelGuid) && prefabBySkelGuid.TryGetValue(skelGuid, out var bySkel))
+                        return bySkel;
+                    var mappedNorm = NormalizeStem(Path.GetFileNameWithoutExtension(mappedPath));
+                    if (prefabByNormName.TryGetValue(mappedNorm, out var ml) && ml.Count > 0)
+                        return ml[0];
+                }
+            }
+
+            // 3) Current GUID itself is a SkeletonDataAsset GUID?
+            if (!string.IsNullOrEmpty(curGuid) && prefabBySkelGuid.TryGetValue(curGuid, out var directSkel))
+                return directSkel;
+
+            // 4) Match hintId (CGId / Actor / CatalogId) normalized stem!
+            var hn = NormalizeStem(hintId);
+            if (!string.IsNullOrEmpty(hn))
+            {
+                if (prefabByNormName.TryGetValue(hn, out var exact) && exact.Count > 0)
+                    return exact[0];
+                // Also try matching with Portrait suffix for character portraits.
+                if (prefabByNormName.TryGetValue(hn + "portrait", out var port) && port.Count > 0)
+                    return port[0];
+            }
+            return null;
+        }
+
+        // ---------- D. Repair PPCharacterCGSettingsMeta (ALL H-Scenes & CGs!) ----------
+        int cgTotal = 0, cgOk = 0, cgFixed = 0, cgMissing = 0;
+        var cgMissingList = new List<string>();
+        foreach (var mg in AssetDatabase.FindAssets("t:PPCharacterCGSettingsMeta"))
+        {
+            var meta = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(mg));
+            if (meta == null) continue;
+            var so = new SerializedObject(meta);
+            var groups = so.FindProperty("CharacterCGSettings");
+            if (groups == null || !groups.isArray) continue;
+            bool dirty = false;
+            for (int i = 0; i < groups.arraySize; i++)
+            {
+                var cgs = groups.GetArrayElementAtIndex(i).FindPropertyRelative("CGSettings");
+                if (cgs == null || !cgs.isArray) continue;
+                for (int j = 0; j < cgs.arraySize; j++)
+                {
+                    var cg = cgs.GetArrayElementAtIndex(j);
+                    var cgId = cg.FindPropertyRelative("CGId")?.stringValue ?? "";
+                    var prefProp = cg.FindPropertyRelative("PrefabReference")?.FindPropertyRelative("m_AssetGUID");
+                    if (prefProp == null) continue;
+                    cgTotal++;
+                    var cur = prefProp.stringValue;
+                    if (!string.IsNullOrEmpty(cur) && prefabGuidSet.Contains(cur) && addrGuids.Contains(cur))
+                    {
+                        cgOk++;
+                        continue;
+                    }
+                    var resolved = ResolvePrefabFor(cur, cgId);
+                    if (!string.IsNullOrEmpty(resolved))
+                    {
+                        var rguid = AssetDatabase.AssetPathToGUID(resolved);
+                        EnsureInAddressables(rguid, resolved, "CG/");
+                        if (prefProp.stringValue != rguid)
+                        {
+                            prefProp.stringValue = rguid;
+                            dirty = true;
+                        }
+                        cgFixed++;
+                        Debug.Log($"[IOSBuildPrep][AA] CG FIXED: {cgId} ({cur}) -> {resolved} ({rguid})");
+                    }
+                    else
+                    {
+                        cgMissing++;
+                        cgMissingList.Add($"{cgId} ({cur})");
+                    }
+                }
+            }
+            if (dirty) { so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(meta); }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] CG Prefab audit: total={cgTotal} ok={cgOk} fixed={cgFixed} missing={cgMissing}");
+        foreach (var s in cgMissingList) Debug.LogWarning("[IOSBuildPrep][AA] CG MISSING: " + s);
+
+        // ---------- E. Repair PPSpineSkeletonSettingsMeta (ALL Character Portraits!) ----------
+        int spTotal = 0, spOk = 0, spFixed = 0, spMissing = 0;
+        var spMissingList = new List<string>();
+        foreach (var mg in AssetDatabase.FindAssets("t:PPSpineSkeletonSettingsMeta"))
+        {
+            var meta = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(mg));
+            if (meta == null) continue;
+            var so = new SerializedObject(meta);
+            var list = so.FindProperty("SkeletonSettings");
+            if (list == null || !list.isArray) continue;
+            bool dirty = false;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                var item = list.GetArrayElementAtIndex(i);
+                var actorId = item.FindPropertyRelative("Actor")?.FindPropertyRelative("m_Id")?.stringValue
+                           ?? item.FindPropertyRelative("Actor")?.FindPropertyRelative("_id")?.stringValue ?? "";
+                var variant = item.FindPropertyRelative("Variant")?.stringValue ?? "";
+                var prefProp = item.FindPropertyRelative("PrefabReference")?.FindPropertyRelative("m_AssetGUID");
+                if (prefProp == null) continue;
+                spTotal++;
+                var cur = prefProp.stringValue;
+                if (!string.IsNullOrEmpty(cur) && prefabGuidSet.Contains(cur) && addrGuids.Contains(cur))
+                {
+                    spOk++;
+                    continue;
+                }
+                var hint = string.IsNullOrEmpty(variant) ? actorId : $"{actorId}_{variant}";
+                var resolved = ResolvePrefabFor(cur, hint);
+                if (!string.IsNullOrEmpty(resolved))
+                {
+                    var rguid = AssetDatabase.AssetPathToGUID(resolved);
+                    EnsureInAddressables(rguid, resolved, "Portrait/");
+                    if (prefProp.stringValue != rguid)
+                    {
+                        prefProp.stringValue = rguid;
+                        dirty = true;
+                    }
+                    spFixed++;
+                    Debug.Log($"[IOSBuildPrep][AA] SPINE FIXED: {hint} ({cur}) -> {resolved} ({rguid})");
+                }
+                else
+                {
+                    spMissing++;
+                    spMissingList.Add($"{hint} ({cur})");
+                }
+            }
+            if (dirty) { so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(meta); }
+        }
+        Debug.Log($"[IOSBuildPrep][AA] Spine Portrait audit: total={spTotal} ok={spOk} fixed={spFixed} missing={spMissing}");
+        foreach (var s in spMissingList) Debug.LogWarning("[IOSBuildPrep][AA] SPINE MISSING: " + s);
+
+        // ---------- F. Repair PPComicCatalog & PPItemShowcaseCatalog ----------
+        foreach (var typeName in new[] { "t:PPComicCatalog", "t:PPItemShowcaseCatalog" })
+        {
+            foreach (var mg in AssetDatabase.FindAssets(typeName))
+            {
+                var meta = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(mg));
+                if (meta == null) continue;
+                var so = new SerializedObject(meta);
+                var it = so.GetIterator();
+                bool dirty = false;
+                while (it.NextVisible(true))
+                {
+                    if (it.name == "m_AssetGUID" && it.propertyType == SerializedPropertyType.String)
+                    {
+                        var cur = it.stringValue;
+                        if (string.IsNullOrEmpty(cur)) continue;
+                        if (prefabGuidSet.Contains(cur) && addrGuids.Contains(cur)) continue;
+                        var resolved = ResolvePrefabFor(cur, "");
+                        if (!string.IsNullOrEmpty(resolved))
+                        {
+                            var rguid = AssetDatabase.AssetPathToGUID(resolved);
+                            EnsureInAddressables(rguid, resolved, "Catalog/");
+                            it.stringValue = rguid;
+                            dirty = true;
+                            Debug.Log($"[IOSBuildPrep][AA] {typeName} FIXED: {cur} -> {resolved} ({rguid})");
+                        }
+                    }
+                }
+                if (dirty) { so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(meta); }
+            }
+        }
+
+        // ---------- G. Repair PPOpeningCinematicLoader in 1F_Hall.unity (New Game!) ----------
+        const string hallPath = "Assets/Main/Scenes/Gameplays/1F_Hall.unity";
+        if (File.Exists(hallPath) && prefabByNormName.TryGetValue("cgopeningcinematic", out var opList) && opList.Count > 0)
+        {
+            var opPath = opList[0];
+            var opGuid = AssetDatabase.AssetPathToGUID(opPath);
+            if (!string.IsNullOrEmpty(opGuid))
+            {
+                EnsureInAddressables(opGuid, opPath, "OpeningCinematic/");
+                var yaml = File.ReadAllText(hallPath);
+                var rx = new Regex(@"(m_Script:\s*\{fileID:\s*11500000,\s*guid:\s*c3ad5693aecfcc79c86bb58d9969d24a,\s*type:\s*3\}[\s\S]{0,260}?m_AssetGUID:\s*)([0-9a-f]{32})");
+                var m = rx.Match(yaml);
+                if (m.Success)
+                {
+                    var oldG = m.Groups[2].Value;
+                    if (!string.Equals(oldG, opGuid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        yaml = rx.Replace(yaml, m.Groups[1].Value + opGuid, 1);
+                        File.WriteAllText(hallPath, yaml);
+                        AssetDatabase.ImportAsset(hallPath);
+                        Debug.Log($"[IOSBuildPrep][AA] OpeningCinematic FIXED in 1F_Hall.unity: {oldG} -> {opGuid} ({opPath})");
+                    }
+                    else
+                    {
+                        Debug.Log($"[IOSBuildPrep][AA] OpeningCinematic already OK: {opGuid} ({opPath})");
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[IOSBuildPrep][AA] Could not locate PPOpeningCinematicLoader block in 1F_Hall.unity");
+                }
+            }
+        }
+
+        AssetDatabase.SaveAssets();
     }
 
     private static void EnsureLocalizedTextMaterials(AddressableAssetSettings settings)

@@ -4,6 +4,23 @@
 static void (*gSuspendCallback)(bool suspend) = nullptr;
 static bool gIsSuspended = false;
 static bool gNeedsReset = false;
+static NSString *gLastSessionError = @"none";
+
+extern "C" void GetIOSAudioSessionDiag(char *buf, int bufSize)
+{
+    if (!buf || bufSize <= 0) return;
+    AVAudioSession *s = [AVAudioSession sharedInstance];
+    NSMutableArray *outs = [NSMutableArray array];
+    for (AVAudioSessionPortDescription *d in s.currentRoute.outputs)
+    {
+        [outs addObject:[NSString stringWithFormat:@"%@(%@)", d.portType, d.portName]];
+    }
+    NSString *route = outs.count > 0 ? [outs componentsJoinedByString:@","] : @"none";
+    NSString *info = [NSString stringWithFormat:
+        @"cat=%@ outVol=%.2f otherAudio=%d route=[%@] err=%@",
+        s.category, s.outputVolume, s.secondaryAudioShouldBeSilencedHint ? 1 : 0, route, gLastSessionError];
+    snprintf(buf, bufSize, "%s", [info UTF8String]);
+}
 
 extern "C" void RegisterSuspendCallback(void (*callback)(bool))
 {
@@ -15,14 +32,15 @@ extern "C" void RegisterSuspendCallback(void (*callback)(bool))
 
     // Ensure iOS plays game audio even if hardware silent switch is toggled on.
     NSError *sessionErr = nil;
-    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:&sessionErr];
-    if (sessionErr)
+    if (![[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:&sessionErr] && sessionErr)
     {
+        gLastSessionError = [NSString stringWithFormat:@"setCat:%ld %@", (long)sessionErr.code, sessionErr.localizedDescription];
         NSLog(@"[FMOD-IOS] AVAudioSession setCategory error: %@", sessionErr);
     }
     sessionErr = nil;
-    if (![[AVAudioSession sharedInstance] setActive:TRUE error:&sessionErr])
+    if (![[AVAudioSession sharedInstance] setActive:TRUE error:&sessionErr] && sessionErr)
     {
+        gLastSessionError = [NSString stringWithFormat:@"setAct:%ld %@", (long)sessionErr.code, sessionErr.localizedDescription];
         NSLog(@"[FMOD-IOS] AVAudioSession setActive error: %@", sessionErr);
     }
 

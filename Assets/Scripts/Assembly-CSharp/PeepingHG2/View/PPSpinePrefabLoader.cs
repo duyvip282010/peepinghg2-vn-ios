@@ -26,7 +26,7 @@ namespace PeepingHG2.View
 			{
 				return true;
 			}
-			PPLog.Error("[PPSpinePrefabLoader] 「" + debugId + "」的 prefab 載入失敗，請確認它已登記在 Addressables 群組（選單「同步 Spine prefab 群組」）、且 Addressables 內容有重建。");
+			PPLog.Error("[PPSpinePrefabLoader] 「" + debugId + "」 guid=" + (reference?.AssetGUID ?? "null") + " load failed: " + (handle.OperationException?.Message ?? handle.Status.ToString()));
 			if (handle.IsValid())
 			{
 				Addressables.Release(handle);

@@ -426,7 +426,7 @@ namespace PeepingHG2.View
 			}
 			if (duration == -1f)
 			{
-				duration = m_CurrentSettings.GetAnimationDuration(cgSetting.Animation);
+				duration = m_CurrentSettings != null ? m_CurrentSettings.GetAnimationDuration(cgSetting.Animation) : 0f;
 			}
 			WaitCanInteract(duration, () =>
 			{
