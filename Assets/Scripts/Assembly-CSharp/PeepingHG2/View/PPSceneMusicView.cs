@@ -18,9 +18,9 @@ namespace PeepingHG2.View
 
 		private void Start()
 		{
-			if (StudioListener.ListenerCount <= 0 && Camera.main != null && Camera.main.GetComponent<StudioListener>() == null)
+			if (StudioListener.ListenerCount <= 0 && UnityEngine.Camera.main != null && UnityEngine.Camera.main.GetComponent<StudioListener>() == null)
 			{
-				Camera.main.gameObject.AddComponent<StudioListener>();
+				UnityEngine.Camera.main.gameObject.AddComponent<StudioListener>();
 				Debug.Log("[FMOD-IOS] Added StudioListener to Camera.main in " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
 			}
 			if (!m_Music.IsNull)
