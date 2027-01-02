@@ -303,12 +303,6 @@ namespace FMODUnity
             int dspBufferCount = currentPlatform.DSPBufferCount;
             FMOD.SPEAKERMODE speakerMode = currentPlatform.SpeakerMode;
             FMOD.OUTPUTTYPE outputType = currentPlatform.GetOutputType();
-#if UNITY_IOS && !UNITY_EDITOR
-            if (outputType == FMOD.OUTPUTTYPE.AUTODETECT)
-            {
-                outputType = FMOD.OUTPUTTYPE.COREAUDIO;
-            }
-#endif
             Debug.Log($"[FMOD-IOS] Init platform={currentPlatform.DisplayName} output={outputType} sampleRate={sampleRate} real={realChannels} virt={virtualChannels} import={fmodSettings.ImportType} loadType={fmodSettings.BankLoadType}");
 
             FMOD.ADVANCEDSETTINGS advancedSettings = new FMOD.ADVANCEDSETTINGS();
@@ -1027,8 +1021,9 @@ retry:
 #endif // (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
                 {
                     LoadedBank loadedBank = new LoadedBank();
-                    bool exists = File.Exists(bankPath);
-                    long fsize = exists ? new FileInfo(bankPath).Length : -1;
+                    bool exists = false;
+                    long fsize = -1;
+                    try { exists = File.Exists(bankPath); fsize = exists ? new FileInfo(bankPath).Length : -1; } catch { }
                     FMOD.RESULT loadResult = Instance.studioSystem.loadBankFile(bankPath, FMOD.Studio.LOAD_BANK_FLAGS.NORMAL, out loadedBank.Bank);
                     Debug.Log($"[FMOD-IOS] loadBank '{bankName}' exists={exists} size={fsize} result={loadResult} path={bankPath}");
                     if (loadResult != FMOD.RESULT.OK && loadResult != FMOD.RESULT.ERR_EVENT_ALREADY_LOADED)
@@ -1142,15 +1137,52 @@ retry:
             switch (fmodSettings.BankLoadType)
             {
                 case BankLoadType.All:
-                    foreach (string masterBankFileName in fmodSettings.MasterBanks)
+                    bool anyListed = false;
+                    if (fmodSettings.MasterBanks != null)
                     {
-                        yield return masterBankFileName + ".strings";
-                        yield return masterBankFileName;
+                        foreach (string masterBankFileName in fmodSettings.MasterBanks)
+                        {
+                            if (string.IsNullOrEmpty(masterBankFileName)) continue;
+                            anyListed = true;
+                            yield return masterBankFileName + ".strings";
+                            yield return masterBankFileName;
+                        }
                     }
 
-                    foreach (var bank in fmodSettings.Banks)
+                    if (fmodSettings.Banks != null)
                     {
-                        yield return bank;
+                        foreach (var bank in fmodSettings.Banks)
+                        {
+                            if (string.IsNullOrEmpty(bank)) continue;
+                            anyListed = true;
+                            yield return bank;
+                        }
+                    }
+
+                    // Fallback if FMOD BankRefresher wiped MasterBanks/Banks during CI export!
+                    if (!anyListed)
+                    {
+                        Debug.LogError("[FMOD-IOS] MasterBanks/Banks empty in FMODStudioSettings! Falling back to StreamingAssets banks.");
+                        string folder = "";
+                        try
+                        {
+                            folder = currentPlatform != null ? currentPlatform.GetBankFolder() : Application.streamingAssetsPath;
+#if !UNITY_EDITOR
+                            if (!string.IsNullOrEmpty(fmodSettings.TargetSubFolder))
+                            {
+                                folder = RuntimeUtils.GetCommonPlatformPath(Path.Combine(folder, fmodSettings.TargetSubFolder));
+                            }
+#endif
+                        }
+                        catch { }
+                        foreach (var fb in new[] { "Master.strings", "Master", "BGM", "SFX", "Voice_ja" })
+                        {
+                            string p = string.IsNullOrEmpty(folder) ? "" : (folder + "/" + fb + ".bank");
+                            bool ok = false;
+                            try { ok = !string.IsNullOrEmpty(p) && File.Exists(p); } catch { }
+                            if (ok || fb == "Master.strings" || fb == "Master" || fb == "BGM" || fb == "SFX")
+                                yield return fb;
+                        }
                     }
                     break;
                 case BankLoadType.Specified:

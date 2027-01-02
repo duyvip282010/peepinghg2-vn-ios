@@ -67,8 +67,6 @@ public class IOSBuildPrep
     // ---------------- 1. URP 17.2 ----------------
     private static void FixRenderPipelineAndFeatures()
     {
-        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-
         var urpAsset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/MonoBehaviour/UniversalRP.asset");
         var globalSettings = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/MonoBehaviour/UniversalRenderPipelineGlobalSettings.asset");
         var pkgPostProcess = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
@@ -261,8 +259,6 @@ public class IOSBuildPrep
     // ---------------- 2. TMP Settings & Vietnamese Font ----------------
     private static TMP_FontAsset EnsureTmpSettingsAndVietnameseFont()
     {
-        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-
         var settings = TMP_Settings.instance;
         if (settings == null)
         {
@@ -414,6 +410,28 @@ public class IOSBuildPrep
         {
             Debug.LogError("[IOSBuildPrep][FMOD] FMODStudioSettings failed to load! Check FMODUnity GUID remap.");
             return;
+        }
+        // Restore MasterBanks / Banks if FMOD BankRefresher wiped them when FMOD/Desktop is missing!
+        bool fmodDirty = false;
+        if (fmod.MasterBanks == null || fmod.MasterBanks.Count == 0)
+        {
+            fmod.MasterBanks = new List<string>();
+            if (File.Exists("Assets/StreamingAssets/Master.bank")) fmod.MasterBanks.Add("Master");
+            fmodDirty = true;
+            Debug.LogWarning("[IOSBuildPrep][FMOD] Restored wiped MasterBanks=[Master]");
+        }
+        if (fmod.Banks == null || fmod.Banks.Count == 0)
+        {
+            fmod.Banks = new List<string>();
+            foreach (var b in new[] { "BGM", "SFX", "Voice_ja" })
+                if (File.Exists(Path.Combine("Assets/StreamingAssets", b + ".bank"))) fmod.Banks.Add(b);
+            fmodDirty = true;
+            Debug.LogWarning($"[IOSBuildPrep][FMOD] Restored wiped Banks=[{string.Join(",", fmod.Banks)}]");
+        }
+        if (fmodDirty)
+        {
+            EditorUtility.SetDirty(fmod);
+            AssetDatabase.SaveAssets();
         }
         const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var platformIds = new List<string>();

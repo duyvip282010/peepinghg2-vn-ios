@@ -35,7 +35,7 @@ env:
   UNITY_VERSION: 6000.2.7f2
   BUILD_NAME: PeepingHG2VN
   AA_RELEASE_TAG: aa-ios-v11
-  IPA_RELEASE_TAG: fmod-ipa-v11
+  IPA_RELEASE_TAG: fmod-ipa-v12
 
 jobs:
   export-xcode:
@@ -307,7 +307,7 @@ jobs:
           if [ -z "$APP" ]; then echo "::error::no .app"; exit 1; fi
           rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
           mkdir -p Payload && cp -R "$APP" Payload/
-          IPA="${BUILD_NAME}-v11.ipa"
+          IPA="${BUILD_NAME}-v12.ipa"
           python3 - "$IPA" <<'PY'
           import os, sys, zipfile
           out_ipa = sys.argv[1]
@@ -340,7 +340,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA="${BUILD_NAME}-v11.ipa"
+          IPA="${BUILD_NAME}-v12.ipa"
           SZ=$(stat -f%z "$IPA")
           if [ "$SZ" -ge 2147483648 ]; then
             echo "::error::IPA exceeds 2 GiB GitHub Release limit ($SZ bytes)"
@@ -348,8 +348,8 @@ jobs:
           fi
           if ! gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "PeepingHG2 VN iOS v11 (Fixed CG Prefabs + AssetTables + OpeningCinematic + Full Scrollable Crash Log)" \
-              --notes "v11 fixes: AssetTable original m_RenderDataKey GUID resolution, Spine CG/Portrait PrefabReference repair (repointed off _SkeletonData.asset), OpeningCinematic ref fix, PPCharacterCGView null guard, full scrollable disk-persisted crash logger with Copy ALL."
+              --title "PeepingHG2 VN iOS v12 (Fix Launch Black Screen + Fix Wiped FMOD MasterBanks/Banks + Keep All v11 Fixes)" \
+              --notes "v12 fixes: safe lazy-panel IOSBootstrap (main-thread logger, boot breadcrumbs, MOD-first try/catch, on-demand Audio Diag), capped AVAudioSession retry deadlock, reverted forced CoreAudio override, restored wiped FMOD MasterBanks/Banks (fixes silent BGM/SFX/Voice!), keeping ALL v11 AssetTable/CG/Portrait/OpeningCinematic fixes."
           fi
           gh release upload "$IPA_RELEASE_TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
           gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,assets

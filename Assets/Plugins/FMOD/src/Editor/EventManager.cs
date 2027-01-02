@@ -1082,7 +1082,7 @@ namespace FMODUnity
                 masterBanks.Add(bankRef.Name);
             }
 
-            if (!CompareLists(masterBanks, settings.MasterBanks))
+            if (masterBanks.Count > 0 && !CompareLists(masterBanks, settings.MasterBanks))
             {
                 settings.MasterBanks.Clear();
                 settings.MasterBanks.AddRange(masterBanks);
@@ -1099,7 +1099,7 @@ namespace FMODUnity
             }
             banks.Sort((a, b) => string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase));
 
-            if (!CompareLists(banks, settings.Banks))
+            if (banks.Count > 0 && !CompareLists(banks, settings.Banks))
             {
                 settings.Banks.Clear();
                 settings.Banks.AddRange(banks);

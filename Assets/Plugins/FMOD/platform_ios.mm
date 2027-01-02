@@ -13,13 +13,13 @@ extern "C" void GetIOSAudioSessionDiag(char *buf, int bufSize)
     NSMutableArray *outs = [NSMutableArray array];
     for (AVAudioSessionPortDescription *d in s.currentRoute.outputs)
     {
-        [outs addObject:[NSString stringWithFormat:@"%@(%@)", d.portType, d.portName]];
+        [outs addObject:[NSString stringWithFormat:@"%@(%@)", d.portType ?: @"?", d.portName ?: @"?"]];
     }
     NSString *route = outs.count > 0 ? [outs componentsJoinedByString:@","] : @"none";
     NSString *info = [NSString stringWithFormat:
         @"cat=%@ outVol=%.2f otherAudio=%d route=[%@] err=%@",
-        s.category, s.outputVolume, s.secondaryAudioShouldBeSilencedHint ? 1 : 0, route, gLastSessionError];
-    snprintf(buf, bufSize, "%s", [info UTF8String]);
+        s.category ?: @"nil", s.outputVolume, s.secondaryAudioShouldBeSilencedHint ? 1 : 0, route, gLastSessionError ?: @"none"];
+    snprintf(buf, bufSize, "%s", [info UTF8String] ?: "fmtErr");
 }
 
 extern "C" void RegisterSuspendCallback(void (*callback)(bool))
@@ -120,8 +120,9 @@ extern "C" void RegisterSuspendCallback(void (*callback)(bool))
             {
                 // Interruption like Screen Time can prevent session activation, but will not trigger an interruption-ended notification.
                 // There is no other callback or trigger to hook into after this point, we are not in the background and there is no other audio playing.
-                // Our only option is to have a sleep loop until the Audio Session can be activated again.
-                while (![[AVAudioSession sharedInstance] setActive:TRUE error:nil])
+                // Cap retry loop (max ~0.5s) so iOS can NEVER permanently deadlock main thread on launch!
+                int tries = 0;
+                while (tries++ < 25 && ![[AVAudioSession sharedInstance] setActive:TRUE error:nil])
                 {
                     usleep(20000);
                 }

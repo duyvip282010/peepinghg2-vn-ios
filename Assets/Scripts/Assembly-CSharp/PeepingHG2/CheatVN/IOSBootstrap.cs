@@ -1,19 +1,17 @@
-// PeepingHG2 VN iOS — clean touch, full scrollable crash-persistent logger & memory bootstrap (v11).
-// - Safe-area round Pause/Close (II) + KeyMaking Hold (KT) buttons.
-// - Keeps BeVietnamPro-Regular SDF in TMP fallback table on newly loaded bundles.
-// - Reactive low-memory cleanup (Application.lowMemory) + single-scene settle cleanup
-//   (never runs UnloadUnusedAssets during additive scene loads on New Game!).
-// - Full scrollable error collector (! N):
-//     * Stores ALL unique errors/exceptions (up to 250, deduplicated with [xN] count & timestamp)
-//     * Stores key diagnostics ([FMOD-IOS], [LocalizationService], [AssetService], etc.)
-//     * One UI Text row per entry inside ScrollRect + RectMask2D (NO 65K vertex limit!)
-//     * Persists log to Application.persistentDataPath/ios_v11_last.log so even after a
-//       HARD CRASH on New Game, next launch shows "! PREV" and lets you Copy ALL!
+// PeepingHG2 VN iOS — ultra-safe boot, touch, full scrollable crash-persistent logger & memory bootstrap (v12).
+// Key v12 hardening (keeps 100% of v11 features & fixes):
+// - PPCheatMenuVN.EnsureInstance() runs FIRST inside its own try/catch so MOD is never lost.
+// - Per-step try/catch + lightweight boot breadcrumb (ios_v12_boot.txt) detects any launch abort.
+// - Uses main-thread Application.logMessageReceived (matching v10, which booted cleanly).
+// - Replaces Stopwatch with Time.realtimeSinceStartup (no System.Diagnostics startup risk on IL2CPP).
+// - Builds ErrPanel (ScrollRect + RectMask2D + VerticalLayoutGroup + ContentSizeFitter) LAZILY on first badge tap!
+// - NEVER invokes GetIOSAudioSessionDiag (native P/Invoke) or RuntimeManager.GetIosAudioDiag() automatically
+//   during boot or periodic disk saves; runs them ONLY when the user explicitly taps "Audio Diag" or "Copy ALL".
+// - Reads previous ios_v12_last.log, ios_v11_last.log, or incomplete ios_v12_boot.txt into PREV!
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -34,14 +32,54 @@ namespace PeepingHG2.CheatVN
 
         public static Vector2 PointerPosition => PPPointerUtil.GetPointerScreenPosition();
 
+        private static string BootCrumbPath => Path.Combine(Application.persistentDataPath, "ios_v12_boot.txt");
+
+        private static void WriteCrumb(string step)
+        {
+            try { File.AppendAllText(BootCrumbPath, step + "\n", Encoding.UTF8); }
+            catch { }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Init()
         {
-            var go = new GameObject("IOSBootstrap");
-            DontDestroyOnLoad(go);
-            go.AddComponent<IOSBootstrap>();
-            PPCheatMenuVN.EnsureInstance();
+            try
+            {
+                if (File.Exists(BootCrumbPath))
+                {
+                    string prev = File.ReadAllText(BootCrumbPath, Encoding.UTF8);
+                    if (!string.IsNullOrEmpty(prev) && !prev.Contains("6_frame1"))
+                    {
+                        _incompletePrevBoot = prev;
+                    }
+                }
+                File.WriteAllText(BootCrumbPath, "0_init\n", Encoding.UTF8);
+            }
+            catch { }
+
+            try
+            {
+                PPCheatMenuVN.EnsureInstance();
+                WriteCrumb("1_cheat_ok");
+            }
+            catch (Exception e)
+            {
+                WriteCrumb("1_cheat_err:" + e.Message);
+            }
+
+            try
+            {
+                var go = new GameObject("IOSBootstrap");
+                DontDestroyOnLoad(go);
+                go.AddComponent<IOSBootstrap>();
+            }
+            catch (Exception e)
+            {
+                WriteCrumb("1_boot_go_err:" + e.Message);
+            }
         }
+
+        private static string _incompletePrevBoot = "";
 
         private sealed class LogEntry
         {
@@ -51,15 +89,14 @@ namespace PeepingHG2.CheatVN
             public string Header;
             public string Body;
             public int Count;
-            public bool IsError;
             public Text RowText;
         }
 
         private const int MaxUniqueEntries = 250;
-        private const int MaxDiagLines = 40;
-        private const string LogFileName = "ios_v11_last.log";
+        private const int MaxDiagLines = 60;
+        private const string LogFileName = "ios_v12_last.log";
+        private const string LegacyV11LogFileName = "ios_v11_last.log";
 
-        private readonly object _lock = new object();
         private readonly List<LogEntry> _entries = new List<LogEntry>();
         private readonly Dictionary<string, LogEntry> _byKey = new Dictionary<string, LogEntry>(StringComparer.Ordinal);
         private readonly List<string> _diagLines = new List<string>();
@@ -67,14 +104,18 @@ namespace PeepingHG2.CheatVN
         private readonly List<LogEntry> _pendingUpdateRows = new List<LogEntry>();
 
         private string _prevCrashLog = "";
+        private string _lastAudioDiag = "(tap 'Audio Diag' or 'Copy ALL' to query live FMOD + AVAudioSession)";
         private bool _showingPrevCrash;
         private int _totalErrorCount;
         private bool _logOpen;
+        private bool _panelBuilt;
         private bool _dirtyUi;
         private bool _dirtyDisk;
+        private bool _firstFrameMarked;
         private float _lastDiskSave;
         private string _logFilePath;
 
+        private Canvas _debugCanvas;
         private GameObject _badgeGo;
         private Text _badgeText;
         private GameObject _panelGo;
@@ -98,34 +139,63 @@ namespace PeepingHG2.CheatVN
 
         private void Awake()
         {
-            _logFilePath = Path.Combine(Application.persistentDataPath, LogFileName);
+            try { _logFilePath = Path.Combine(Application.persistentDataPath, LogFileName); } catch { }
             LoadPreviousCrashLog();
 
-            Application.logMessageReceivedThreaded += OnLogMessageThreaded;
-            Application.lowMemory += OnLowMemory;
-            Cursor.visible = false;
-            Cursor.lockState = CursorLockMode.None;
-            Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Application.targetFrameRate = 60;
+            try
+            {
+                Application.logMessageReceived += OnLogMessage;
+                Application.lowMemory += OnLowMemory;
+            }
+            catch { }
 
-            _circleSprite = PPCheatMenuVN.CreateCircleSprite(128);
-            _vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF");
-            _uiFont = Resources.Load<Font>("BeVietnamPro-Regular")
-                ?? Font.CreateDynamicFontFromOSFont("Arial", 24);
-            SceneManager.sceneLoaded += OnSceneLoaded;
+            try
+            {
+                Cursor.visible = false;
+                Cursor.lockState = CursorLockMode.None;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+                Application.targetFrameRate = 60;
+            }
+            catch { }
 
-            BuildUi();
-            BuildErrorOverlay();
-            EnsureVnFontFallbackOnce();
-            AddDiag($"[BOOT] iOS v11 | {SystemInfo.deviceModel} | OS={SystemInfo.operatingSystem} | RAM={SystemInfo.systemMemorySize}MB | GPU={SystemInfo.graphicsDeviceName}");
+            try { _circleSprite = PPCheatMenuVN.CreateCircleSprite(128); } catch { }
+            try { _vnFont = Resources.Load<TMP_FontAsset>("BeVietnamPro-Regular SDF"); } catch { }
+            try
+            {
+                _uiFont = Resources.Load<Font>("BeVietnamPro-Regular")
+                    ?? Font.CreateDynamicFontFromOSFont("Arial", 24);
+            }
+            catch { }
+
+            try { SceneManager.sceneLoaded += OnSceneLoaded; } catch { }
+
+            try { BuildUi(); WriteCrumb("2_ui_ok"); }
+            catch (Exception e) { WriteCrumb("2_ui_err:" + e.Message); }
+
+            try { BuildBadgeOnly(); WriteCrumb("3_badge_ok"); }
+            catch (Exception e) { WriteCrumb("3_badge_err:" + e.Message); }
+
+            try { EnsureVnFontFallbackOnce(); WriteCrumb("4_font_ok"); }
+            catch (Exception e) { WriteCrumb("4_font_err:" + e.Message); }
+
             RefreshBadge();
+            WriteCrumb("5_awake_done");
+        }
+
+        private void Start()
+        {
+            try
+            {
+                AddDiag($"[BOOT] iOS v12 | {SystemInfo.deviceModel} | OS={SystemInfo.operatingSystem} | RAM={SystemInfo.systemMemorySize}MB | GPU={SystemInfo.graphicsDeviceName}");
+            }
+            catch { }
         }
 
         private void OnDestroy()
         {
-            Application.logMessageReceivedThreaded -= OnLogMessageThreaded;
-            Application.lowMemory -= OnLowMemory;
-            SceneManager.sceneLoaded -= OnSceneLoaded;
+            try { Application.logMessageReceived -= OnLogMessage; } catch { }
+            try { Application.lowMemory -= OnLowMemory; } catch { }
+            try { SceneManager.sceneLoaded -= OnSceneLoaded; } catch { }
             SaveLogToDiskNow();
         }
 
@@ -133,68 +203,87 @@ namespace PeepingHG2.CheatVN
         {
             try
             {
-                if (File.Exists(_logFilePath))
+                var sb = new StringBuilder();
+                if (!string.IsNullOrEmpty(_incompletePrevBoot))
+                {
+                    sb.Append("=== INCOMPLETE PREVIOUS BOOT BREADCRUMBS ===\n");
+                    sb.Append(_incompletePrevBoot).Append('\n');
+                }
+                if (!string.IsNullOrEmpty(_logFilePath) && File.Exists(_logFilePath))
                 {
                     string raw = File.ReadAllText(_logFilePath, Encoding.UTF8);
                     if (!string.IsNullOrWhiteSpace(raw) && raw.Length > 20)
                     {
-                        _prevCrashLog = raw.Length > 60000 ? raw.Substring(0, 60000) + "\n...[truncated prev]" : raw;
+                        sb.Append(raw.Length > 50000 ? raw.Substring(0, 50000) + "\n...[truncated prev]" : raw);
                     }
                 }
+                else
+                {
+                    string v11Path = Path.Combine(Application.persistentDataPath, LegacyV11LogFileName);
+                    if (File.Exists(v11Path))
+                    {
+                        string raw11 = File.ReadAllText(v11Path, Encoding.UTF8);
+                        if (!string.IsNullOrWhiteSpace(raw11) && raw11.Length > 20)
+                        {
+                            sb.Append("=== FROM v11 LOG ===\n");
+                            sb.Append(raw11.Length > 50000 ? raw11.Substring(0, 50000) + "\n...[truncated]" : raw11);
+                        }
+                    }
+                }
+                if (sb.Length > 0) _prevCrashLog = sb.ToString();
             }
             catch { }
         }
 
+        private static string FormatElapsed()
+        {
+            int sec = Mathf.Max(0, (int)Time.realtimeSinceStartup);
+            return $"{sec / 60:00}:{sec % 60:00}";
+        }
+
         private void AddDiag(string line)
         {
-            lock (_lock)
+            try
             {
                 if (_diagLines.Count >= MaxDiagLines) _diagLines.RemoveAt(0);
                 _diagLines.Add($"[{FormatElapsed()}] {line}");
                 _dirtyDisk = true;
             }
+            catch { }
         }
 
-        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-
-        private string FormatElapsed()
+        private void OnLogMessage(string cond, string stack, LogType type)
         {
-            int sec = (int)_clock.Elapsed.TotalSeconds;
-            return $"{sec / 60:00}:{sec % 60:00}";
-        }
-
-        private void OnLogMessageThreaded(string cond, string stack, LogType type)
-        {
-            if (cond == null) cond = "";
-            if (type == LogType.Log || type == LogType.Warning)
+            try
             {
-                if (cond.Contains("[FMOD-IOS]") || cond.Contains("[LocalizationService]")
-                    || cond.Contains("[AssetService]") || cond.Contains("[PPSpinePrefabLoader]")
-                    || cond.Contains("[DialogueTreeProvider_NodeCanvas]") || cond.Contains("[PPOpeningCinematicLoader]")
-                    || cond.Contains("[PPGalleryApplication]") || cond.Contains("[CheatVN]"))
+                if (cond == null) cond = "";
+                if (type == LogType.Log || type == LogType.Warning)
                 {
-                    AddDiag(cond.Length > 220 ? cond.Substring(0, 220) + "..." : cond);
+                    if (cond.Contains("[FMOD-IOS]") || cond.Contains("[LocalizationService]")
+                        || cond.Contains("[AssetService]") || cond.Contains("[PPSpinePrefabLoader]")
+                        || cond.Contains("[DialogueTreeProvider_NodeCanvas]") || cond.Contains("[PPOpeningCinematicLoader]")
+                        || cond.Contains("[PPGalleryApplication]") || cond.Contains("[CheatVN]"))
+                    {
+                        AddDiag(cond.Length > 220 ? cond.Substring(0, 220) + "..." : cond);
+                    }
+                    return;
                 }
-                return;
-            }
 
-            if (type != LogType.Exception && type != LogType.Error && type != LogType.Assert) return;
+                if (type != LogType.Exception && type != LogType.Error && type != LogType.Assert) return;
 
-            string firstLine = cond;
-            int nl = firstLine.IndexOf('\n');
-            if (nl >= 0) firstLine = firstLine.Substring(0, nl);
-            if (firstLine.Length > 180) firstLine = firstLine.Substring(0, 180);
+                string firstLine = cond;
+                int nl = firstLine.IndexOf('\n');
+                if (nl >= 0) firstLine = firstLine.Substring(0, nl);
+                if (firstLine.Length > 180) firstLine = firstLine.Substring(0, 180);
 
-            string shortStack = "";
-            if (!string.IsNullOrEmpty(stack))
-            {
-                var lines = stack.Split('\n');
-                int take = Math.Min(lines.Length, 8);
-                shortStack = string.Join("\n", lines, 0, take);
-            }
+                string shortStack = "";
+                if (!string.IsNullOrEmpty(stack))
+                {
+                    var lines = stack.Split('\n');
+                    int take = Math.Min(lines.Length, 8);
+                    shortStack = string.Join("\n", lines, 0, take);
+                }
 
-            lock (_lock)
-            {
                 _totalErrorCount++;
                 string key = type + "|" + firstLine;
                 if (_byKey.TryGetValue(key, out var existing))
@@ -204,15 +293,16 @@ namespace PeepingHG2.CheatVN
                 }
                 else if (_entries.Count < MaxUniqueEntries)
                 {
+                    string sceneName = "";
+                    try { sceneName = SceneManager.GetActiveScene().name; } catch { }
                     var e = new LogEntry
                     {
                         Key = key,
                         TimeStr = FormatElapsed(),
-                        Scene = "",
+                        Scene = sceneName,
                         Header = type == LogType.Exception ? "EXC" : (type == LogType.Assert ? "ASR" : "ERR"),
                         Body = cond + (string.IsNullOrEmpty(shortStack) ? "" : "\n" + shortStack),
-                        Count = 1,
-                        IsError = true
+                        Count = 1
                     };
                     _byKey[key] = e;
                     _entries.Add(e);
@@ -221,41 +311,56 @@ namespace PeepingHG2.CheatVN
                 _dirtyUi = true;
                 _dirtyDisk = true;
             }
+            catch { }
         }
 
         private void OnLowMemory()
         {
-            AddDiag("[MEM] Application.lowMemory -> UnloadUnusedAssets + GC");
-            if (Time.realtimeSinceStartup - _lastLowMemCleanup < 2f) return;
-            _lastLowMemCleanup = Time.realtimeSinceStartup;
-            Resources.UnloadUnusedAssets();
-            GC.Collect();
+            try
+            {
+                AddDiag("[MEM] Application.lowMemory -> UnloadUnusedAssets + GC");
+                if (Time.realtimeSinceStartup - _lastLowMemCleanup < 2f) return;
+                _lastLowMemCleanup = Time.realtimeSinceStartup;
+                Resources.UnloadUnusedAssets();
+                GC.Collect();
+            }
+            catch { }
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            AddDiag($"[SCENE] Loaded '{scene.name}' mode={mode}");
-            Cursor.visible = false;
-            PositionButtonsForSafeArea();
-            StartCoroutine(PostScenePass(mode == LoadSceneMode.Single));
+            try
+            {
+                AddDiag($"[SCENE] Loaded '{scene.name}' mode={mode}");
+                WriteCrumb($"scene_{scene.name}");
+                Cursor.visible = false;
+                PositionButtonsForSafeArea();
+                StartCoroutine(PostScenePass(mode == LoadSceneMode.Single));
+            }
+            catch { }
         }
 
         private IEnumerator PostScenePass(bool isSingleScene)
         {
             yield return null;
             yield return null;
-            EnsureVnFontFallbackOnce();
+            try { EnsureVnFontFallbackOnce(); } catch { }
             // Single-scene settle cleanup (never on additive loads during New Game!).
             if (isSingleScene)
             {
                 yield return new WaitForSeconds(2.5f);
-                AddDiag("[AUDIO] " + QueryLiveAudioDiag().Replace("\n", " | "));
                 yield return Resources.UnloadUnusedAssets();
             }
         }
 
         private void Update()
         {
+            if (!_firstFrameMarked)
+            {
+                _firstFrameMarked = true;
+                WriteCrumb("6_frame1");
+            }
+
             KeyMakingCheckPressed = _keyMakingHeld && !_prevHeld;
             KeyMakingCheckReleased = !_keyMakingHeld && _prevHeld;
             _prevHeld = _keyMakingHeld;
@@ -270,11 +375,11 @@ namespace PeepingHG2.CheatVN
             if (_dirtyUi)
             {
                 _dirtyUi = false;
-                FlushPendingRows();
                 RefreshBadge();
+                if (_logOpen && _panelBuilt) FlushPendingRows();
             }
 
-            if (_dirtyDisk && Time.realtimeSinceStartup - _lastDiskSave >= 0.6f)
+            if (_dirtyDisk && Time.realtimeSinceStartup - _lastDiskSave >= 1.0f)
             {
                 _dirtyDisk = false;
                 _lastDiskSave = Time.realtimeSinceStartup;
@@ -284,58 +389,45 @@ namespace PeepingHG2.CheatVN
 
         private void FlushPendingRows()
         {
-            List<LogEntry> added = null;
-            List<LogEntry> updated = null;
-            string curScene = "";
-            try { curScene = SceneManager.GetActiveScene().name; } catch { }
+            try
+            {
+                if (_contentRt == null) return;
+                // First time panel opens, make sure any entries created before panel build have rows.
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    var e = _entries[i];
+                    if (e.RowText == null) e.RowText = CreateLogRow(e);
+                }
+                _pendingNewRows.Clear();
 
-            lock (_lock)
-            {
-                if (_pendingNewRows.Count > 0)
+                for (int i = 0; i < _pendingUpdateRows.Count; i++)
                 {
-                    added = new List<LogEntry>(_pendingNewRows);
-                    _pendingNewRows.Clear();
-                }
-                if (_pendingUpdateRows.Count > 0)
-                {
-                    updated = new List<LogEntry>(_pendingUpdateRows);
-                    _pendingUpdateRows.Clear();
-                }
-            }
-
-            if (added != null && _contentRt != null)
-            {
-                for (int i = 0; i < added.Count; i++)
-                {
-                    var e = added[i];
-                    if (string.IsNullOrEmpty(e.Scene)) e.Scene = curScene;
-                    e.RowText = CreateLogRow(e);
-                }
-            }
-            if (updated != null)
-            {
-                for (int i = 0; i < updated.Count; i++)
-                {
-                    var e = updated[i];
+                    var e = _pendingUpdateRows[i];
                     if (e.RowText != null) e.RowText.text = FormatRowText(e);
                 }
+                _pendingUpdateRows.Clear();
+                UpdateSummaryHeader();
             }
-            UpdateSummaryHeader();
+            catch { }
         }
 
         private void RefreshBadge()
         {
-            bool hasPrev = !string.IsNullOrEmpty(_prevCrashLog);
-            bool show = _totalErrorCount > 0 || hasPrev;
-            if (_badgeGo != null && _badgeGo.activeSelf != show)
-                _badgeGo.SetActive(show);
-            if (_badgeText != null)
+            try
             {
-                if (_totalErrorCount > 0)
-                    _badgeText.text = hasPrev ? $"! {_totalErrorCount}+P" : $"! {_totalErrorCount}";
-                else
-                    _badgeText.text = "PREV!";
+                bool hasPrev = !string.IsNullOrEmpty(_prevCrashLog);
+                bool show = _totalErrorCount > 0 || hasPrev;
+                if (_badgeGo != null && _badgeGo.activeSelf != show)
+                    _badgeGo.SetActive(show);
+                if (_badgeText != null)
+                {
+                    if (_totalErrorCount > 0)
+                        _badgeText.text = hasPrev ? $"! {_totalErrorCount}+P" : $"! {_totalErrorCount}";
+                    else
+                        _badgeText.text = "PREV!";
+                }
             }
+            catch { }
         }
 
         private void UpdateSummaryHeader()
@@ -343,11 +435,9 @@ namespace PeepingHG2.CheatVN
             if (_summaryText == null) return;
             string sc = "";
             try { sc = SceneManager.GetActiveScene().name; } catch { }
-            int uniq;
-            lock (_lock) { uniq = _entries.Count; }
             _summaryText.text = _showingPrevCrash
-                ? $"[PREV SESSION CRASH LOG] Scene={sc} | tap 'This Session' to return"
-                : $"[iOS v11] Scene={sc} | total={_totalErrorCount} | unique={uniq}/{MaxUniqueEntries} | kéo xuống xem hết";
+                ? $"[PREV SESSION LOG] Scene={sc} | tap 'Prev/Now' to return"
+                : $"[iOS v12] Scene={sc} | total={_totalErrorCount} | unique={_entries.Count}/{MaxUniqueEntries} | kéo xuống xem hết";
         }
 
         private static string FormatRowText(LogEntry e)
@@ -376,32 +466,32 @@ namespace PeepingHG2.CheatVN
             return txt;
         }
 
-        private string BuildFullReport()
+        private string BuildFullReport(bool includeLiveAudio)
         {
             if (_showingPrevCrash && !string.IsNullOrEmpty(_prevCrashLog))
                 return _prevCrashLog;
 
+            if (includeLiveAudio)
+            {
+                _lastAudioDiag = QueryLiveAudioDiag();
+            }
+
             var sb = new StringBuilder(4096);
             string sc = "";
             try { sc = SceneManager.GetActiveScene().name; } catch { }
-            string audioSnap = QueryLiveAudioDiag();
-            sb.Append($"=== PeepingHG2 VN iOS v11 LOG ===\n");
-            sb.Append($"Scene={sc} | Time={FormatElapsed()} | TotalErrors={_totalErrorCount}");
-            lock (_lock)
+            sb.Append("=== PeepingHG2 VN iOS v12 LOG ===\n");
+            sb.Append($"Scene={sc} | Time={FormatElapsed()} | TotalErrors={_totalErrorCount} | UniqueErrors={_entries.Count}\n");
+            sb.Append("=== AUDIO STATUS ===\n");
+            sb.Append(_lastAudioDiag).Append('\n');
+            sb.Append("=== DIAGNOSTICS ===\n");
+            for (int i = 0; i < _diagLines.Count; i++)
+                sb.Append(_diagLines[i]).Append('\n');
+            sb.Append("=== ERRORS ===\n");
+            for (int i = 0; i < _entries.Count; i++)
             {
-                sb.Append($" | UniqueErrors={_entries.Count}\n");
-                sb.Append("=== AUDIO STATUS ===\n");
-                sb.Append(audioSnap).Append('\n');
-                sb.Append("=== DIAGNOSTICS ===\n");
-                for (int i = 0; i < _diagLines.Count; i++)
-                    sb.Append(_diagLines[i]).Append('\n');
-                sb.Append("=== ERRORS ===\n");
-                for (int i = 0; i < _entries.Count; i++)
-                {
-                    var e = _entries[i];
-                    sb.Append($"--- #{i + 1} ---\n");
-                    sb.Append(FormatRowText(e)).Append('\n');
-                }
+                var e = _entries[i];
+                sb.Append($"--- #{i + 1} ---\n");
+                sb.Append(FormatRowText(e)).Append('\n');
             }
             return sb.ToString();
         }
@@ -435,8 +525,10 @@ namespace PeepingHG2.CheatVN
         {
             try
             {
-                if (_totalErrorCount == 0) return;
-                string txt = BuildFullReport();
+                if (string.IsNullOrEmpty(_logFilePath)) return;
+                if (_totalErrorCount == 0 && _diagLines.Count == 0) return;
+                // Pure managed write — NEVER call native P/Invoke or FMOD during auto-save!
+                string txt = BuildFullReport(false);
                 if (!string.IsNullOrEmpty(txt))
                     File.WriteAllText(_logFilePath, txt, Encoding.UTF8);
             }
@@ -487,16 +579,20 @@ namespace PeepingHG2.CheatVN
 
         private void PositionButtonsForSafeArea()
         {
-            if (_canvasRt == null) return;
-            if (_pauseRt != null)
-                _pauseRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
-                    new Vector2(860f, 440f), _pauseRt.sizeDelta, _canvasRt);
-            if (_checkRt != null)
-                _checkRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
-                    new Vector2(860f, -410f), _checkRt.sizeDelta, _canvasRt);
-            if (_badgeRt != null)
-                _badgeRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
-                    new Vector2(-855f, 465f), _badgeRt.sizeDelta, _canvasRt);
+            try
+            {
+                if (_canvasRt == null) return;
+                if (_pauseRt != null)
+                    _pauseRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                        new Vector2(860f, 440f), _pauseRt.sizeDelta, _canvasRt);
+                if (_checkRt != null)
+                    _checkRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                        new Vector2(860f, -410f), _checkRt.sizeDelta, _canvasRt);
+                if (_badgeRt != null)
+                    _badgeRt.anchoredPosition = PPCheatMenuVN.ClampToCanvasSafeArea(
+                        new Vector2(-855f, 465f), _badgeRt.sizeDelta, _canvasRt);
+            }
+            catch { }
         }
 
         private Button MakeRound(Transform parent, string label, out RectTransform rt)
@@ -528,21 +624,21 @@ namespace PeepingHG2.CheatVN
             return btn;
         }
 
-        private void BuildErrorOverlay()
+        private void BuildBadgeOnly()
         {
-            var canvas = new GameObject("IOS Debug Canvas").AddComponent<Canvas>();
-            canvas.transform.SetParent(transform, false);
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 32002;
-            var scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+            _debugCanvas = new GameObject("IOS Debug Canvas").AddComponent<Canvas>();
+            _debugCanvas.transform.SetParent(transform, false);
+            _debugCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _debugCanvas.sortingOrder = 32002;
+            var scaler = _debugCanvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 0.5f;
-            canvas.gameObject.AddComponent<GraphicRaycaster>();
+            _debugCanvas.gameObject.AddComponent<GraphicRaycaster>();
 
             // Collapsed corner badge (hidden unless errors or a previous crash log exist).
             _badgeGo = new GameObject("ErrBadge");
-            _badgeGo.transform.SetParent(canvas.transform, false);
+            _badgeGo.transform.SetParent(_debugCanvas.transform, false);
             _badgeRt = _badgeGo.AddComponent<RectTransform>();
             _badgeRt.anchorMin = _badgeRt.anchorMax = new Vector2(0.5f, 0.5f);
             _badgeRt.pivot = new Vector2(0.5f, 0.5f);
@@ -551,16 +647,7 @@ namespace PeepingHG2.CheatVN
             bImg.color = new Color(0.78f, 0.16f, 0.14f, 0.90f);
             var bBtn = _badgeGo.AddComponent<Button>();
             bBtn.targetGraphic = bImg;
-            bBtn.onClick.AddListener(() =>
-            {
-                _logOpen = !_logOpen;
-                _panelGo.SetActive(_logOpen);
-                if (_logOpen)
-                {
-                    FlushPendingRows();
-                    UpdateSummaryHeader();
-                }
-            });
+            bBtn.onClick.AddListener(OnToggleLogPanel);
             var btGo = new GameObject("Txt");
             btGo.transform.SetParent(_badgeGo.transform, false);
             var btRt = btGo.AddComponent<RectTransform>();
@@ -574,9 +661,40 @@ namespace PeepingHG2.CheatVN
             _badgeText.raycastTarget = false;
             _badgeGo.SetActive(false);
 
-            // Expandable scrollable panel (starts hidden!).
+            PositionButtonsForSafeArea();
+        }
+
+        private void OnToggleLogPanel()
+        {
+            try
+            {
+                if (!_panelBuilt) EnsureLogPanelBuilt();
+                _logOpen = !_logOpen;
+                if (_panelGo != null) _panelGo.SetActive(_logOpen);
+                if (_logOpen)
+                {
+                    if (_totalErrorCount == 0 && !string.IsNullOrEmpty(_prevCrashLog))
+                    {
+                        _showingPrevCrash = true;
+                        TogglePrevView();
+                    }
+                    else
+                    {
+                        FlushPendingRows();
+                        UpdateSummaryHeader();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void EnsureLogPanelBuilt()
+        {
+            if (_panelBuilt || _debugCanvas == null) return;
+            _panelBuilt = true;
+
             _panelGo = new GameObject("ErrPanel");
-            _panelGo.transform.SetParent(canvas.transform, false);
+            _panelGo.transform.SetParent(_debugCanvas.transform, false);
             var prt = _panelGo.AddComponent<RectTransform>();
             prt.anchorMin = new Vector2(0.5f, 0.5f);
             prt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -596,42 +714,46 @@ namespace PeepingHG2.CheatVN
             _summaryText.alignment = TextAnchor.MiddleLeft;
             _summaryText.raycastTarget = false;
 
-            // Toolbar buttons.
-            _copyBtnText = MakePanelBtn(_panelGo.transform, "Copy ALL", new Vector2(-600f, 385f), 220f, new Color(0.14f, 0.48f, 0.86f, 1f), () =>
+            // Toolbar buttons (including explicit Audio Diag!).
+            _copyBtnText = MakePanelBtn(_panelGo.transform, "Copy ALL", new Vector2(-695f, 385f), 210f, new Color(0.14f, 0.48f, 0.86f, 1f), () =>
             {
-                string full = BuildFullReport();
+                string full = BuildFullReport(true);
                 GUIUtility.systemCopyBuffer = full;
                 if (_copyBtnText != null) _copyBtnText.text = $"Copied ({full.Length}ch)";
                 _copyFlashUntil = Time.realtimeSinceStartup + 2.0f;
             });
-            MakePanelBtn(_panelGo.transform, "Prev/Now", new Vector2(-340f, 385f), 210f, new Color(0.45f, 0.28f, 0.65f, 1f), () =>
+            MakePanelBtn(_panelGo.transform, "Audio Diag", new Vector2(-465f, 385f), 210f, new Color(0.12f, 0.58f, 0.46f, 1f), () =>
+            {
+                _lastAudioDiag = QueryLiveAudioDiag();
+                AddDiag("[AUDIO] " + _lastAudioDiag.Replace("\n", " | "));
+                _showingPrevCrash = true;
+                TogglePrevViewWithText("=== LIVE AUDIO DIAGNOSTIC ===\n" + _lastAudioDiag + "\n\n=== DIAGNOSTICS ===\n" + string.Join("\n", _diagLines));
+            });
+            MakePanelBtn(_panelGo.transform, "Prev/Now", new Vector2(-235f, 385f), 200f, new Color(0.45f, 0.28f, 0.65f, 1f), () =>
             {
                 _showingPrevCrash = !_showingPrevCrash;
                 TogglePrevView();
             });
-            MakePanelBtn(_panelGo.transform, "Clear ALL", new Vector2(-95f, 385f), 210f, new Color(0.55f, 0.36f, 0.12f, 1f), () =>
+            MakePanelBtn(_panelGo.transform, "Clear ALL", new Vector2(-15f, 385f), 195f, new Color(0.55f, 0.36f, 0.12f, 1f), () =>
             {
-                lock (_lock)
-                {
-                    _entries.Clear(); _byKey.Clear(); _pendingNewRows.Clear(); _pendingUpdateRows.Clear();
-                    _totalErrorCount = 0;
-                }
+                _entries.Clear(); _byKey.Clear(); _pendingNewRows.Clear(); _pendingUpdateRows.Clear();
+                _totalErrorCount = 0;
                 _prevCrashLog = ""; _showingPrevCrash = false;
-                try { if (File.Exists(_logFilePath)) File.Delete(_logFilePath); } catch { }
+                try { if (!string.IsNullOrEmpty(_logFilePath) && File.Exists(_logFilePath)) File.Delete(_logFilePath); } catch { }
                 for (int i = _contentRt.childCount - 1; i >= 0; i--)
                     Destroy(_contentRt.GetChild(i).gameObject);
                 TogglePrevView();
                 RefreshBadge();
             });
-            MakePanelBtn(_panelGo.transform, "Top", new Vector2(130f, 385f), 140f, new Color(0.22f, 0.28f, 0.38f, 1f), () =>
+            MakePanelBtn(_panelGo.transform, "Top", new Vector2(180f, 385f), 130f, new Color(0.22f, 0.28f, 0.38f, 1f), () =>
             {
                 if (_scrollRect != null) _scrollRect.verticalNormalizedPosition = 1f;
             });
-            MakePanelBtn(_panelGo.transform, "Bottom", new Vector2(290f, 385f), 160f, new Color(0.22f, 0.28f, 0.38f, 1f), () =>
+            MakePanelBtn(_panelGo.transform, "Bottom", new Vector2(335f, 385f), 145f, new Color(0.22f, 0.28f, 0.38f, 1f), () =>
             {
                 if (_scrollRect != null) _scrollRect.verticalNormalizedPosition = 0f;
             });
-            MakePanelBtn(_panelGo.transform, "Close", new Vector2(560f, 385f), 180f, new Color(0.76f, 0.20f, 0.18f, 1f), () =>
+            MakePanelBtn(_panelGo.transform, "Close", new Vector2(600f, 385f), 175f, new Color(0.76f, 0.20f, 0.18f, 1f), () =>
             {
                 _logOpen = false; _panelGo.SetActive(false);
             });
@@ -678,7 +800,6 @@ namespace PeepingHG2.CheatVN
             _scrollRect.viewport = vpRt;
             _scrollRect.content = _contentRt;
 
-            // Optional Previous-Session Crash Log text view (hidden until toggled).
             _prevBannerGo = new GameObject("PrevCrashView");
             _prevBannerGo.transform.SetParent(vpGo.transform, false);
             var pbRt = _prevBannerGo.AddComponent<RectTransform>();
@@ -694,17 +815,21 @@ namespace PeepingHG2.CheatVN
             _prevBannerGo.SetActive(false);
 
             _panelGo.SetActive(false);
-            PositionButtonsForSafeArea();
         }
 
         private void TogglePrevView()
+        {
+            string pv = string.IsNullOrEmpty(_prevCrashLog) ? "(Không có log phiên trước)" : _prevCrashLog;
+            TogglePrevViewWithText(pv);
+        }
+
+        private void TogglePrevViewWithText(string pv)
         {
             if (_prevBannerGo != null)
             {
                 _prevBannerGo.SetActive(_showingPrevCrash);
                 if (_showingPrevCrash && _prevBannerText != null)
                 {
-                    string pv = string.IsNullOrEmpty(_prevCrashLog) ? "(Không có log phiên trước)" : _prevCrashLog;
                     _prevBannerText.text = pv.Length > 12000 ? pv.Substring(0, 12000) + "\n...[bấm Copy ALL để lấy FULL]" : pv;
                 }
             }
@@ -724,14 +849,14 @@ namespace PeepingHG2.CheatVN
             img.color = bgCol;
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = img;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            btn.onClick.AddListener(() => { try { onClick?.Invoke(); } catch { } });
             var tgo = new GameObject("Label");
             tgo.transform.SetParent(go.transform, false);
             var trt = tgo.AddComponent<RectTransform>();
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
             trt.offsetMin = trt.offsetMax = Vector2.zero;
             var txt = tgo.AddComponent<Text>();
-            txt.text = label; txt.font = _uiFont; txt.fontSize = 24;
+            txt.text = label; txt.font = _uiFont; txt.fontSize = 23;
             txt.color = Color.white; txt.alignment = TextAnchor.MiddleCenter;
             txt.raycastTarget = false;
             return txt;
