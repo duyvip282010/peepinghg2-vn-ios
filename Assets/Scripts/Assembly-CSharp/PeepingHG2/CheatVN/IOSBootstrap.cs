@@ -32,7 +32,7 @@ namespace PeepingHG2.CheatVN
 
         public static Vector2 PointerPosition => PPPointerUtil.GetPointerScreenPosition();
 
-        private static string BootCrumbPath => Path.Combine(Application.persistentDataPath, "ios_v12_boot.txt");
+        private static string BootCrumbPath => Path.Combine(Application.persistentDataPath, "ios_v13_boot.txt");
 
         private static void WriteCrumb(string step)
         {
@@ -94,8 +94,8 @@ namespace PeepingHG2.CheatVN
 
         private const int MaxUniqueEntries = 250;
         private const int MaxDiagLines = 60;
-        private const string LogFileName = "ios_v12_last.log";
-        private const string LegacyV11LogFileName = "ios_v11_last.log";
+        private const string LogFileName = "ios_v13_last.log";
+        private const string LegacyV11LogFileName = "ios_v12_last.log";
 
         private readonly List<LogEntry> _entries = new List<LogEntry>();
         private readonly Dictionary<string, LogEntry> _byKey = new Dictionary<string, LogEntry>(StringComparer.Ordinal);
@@ -186,7 +186,7 @@ namespace PeepingHG2.CheatVN
         {
             try
             {
-                AddDiag($"[BOOT] iOS v12 | {SystemInfo.deviceModel} | OS={SystemInfo.operatingSystem} | RAM={SystemInfo.systemMemorySize}MB | GPU={SystemInfo.graphicsDeviceName}");
+                AddDiag($"[BOOT] iOS v13 | {SystemInfo.deviceModel} | OS={SystemInfo.operatingSystem} | RAM={SystemInfo.systemMemorySize}MB | GPU={SystemInfo.graphicsDeviceName}");
             }
             catch { }
         }
@@ -437,7 +437,7 @@ namespace PeepingHG2.CheatVN
             try { sc = SceneManager.GetActiveScene().name; } catch { }
             _summaryText.text = _showingPrevCrash
                 ? $"[PREV SESSION LOG] Scene={sc} | tap 'Prev/Now' to return"
-                : $"[iOS v12] Scene={sc} | total={_totalErrorCount} | unique={_entries.Count}/{MaxUniqueEntries} | kéo xuống xem hết";
+                : $"[iOS v13] Scene={sc} | total={_totalErrorCount} | unique={_entries.Count}/{MaxUniqueEntries} | kéo xuống xem hết";
         }
 
         private static string FormatRowText(LogEntry e)
@@ -479,7 +479,7 @@ namespace PeepingHG2.CheatVN
             var sb = new StringBuilder(4096);
             string sc = "";
             try { sc = SceneManager.GetActiveScene().name; } catch { }
-            sb.Append("=== PeepingHG2 VN iOS v12 LOG ===\n");
+            sb.Append("=== PeepingHG2 VN iOS v13 LOG ===\n");
             sb.Append($"Scene={sc} | Time={FormatElapsed()} | TotalErrors={_totalErrorCount} | UniqueErrors={_entries.Count}\n");
             sb.Append("=== AUDIO STATUS ===\n");
             sb.Append(_lastAudioDiag).Append('\n');

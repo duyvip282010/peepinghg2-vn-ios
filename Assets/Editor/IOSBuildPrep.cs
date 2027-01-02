@@ -561,7 +561,7 @@ public class IOSBuildPrep
             AssetDatabase.Refresh();
             Debug.Log("[IOSBuildPrep][AA] Removed duplicate Assets/StreamingAssets/aa (using Library/com.unity.addressables/aa/iOS).");
         }
-        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v11 from Library/com.unity.addressables/aa/iOS).");
+        Debug.Log("[IOSBuildPrep][AA] Configured DoNotBuildWithPlayer (using aa-ios-v13 from Library/com.unity.addressables/aa/iOS).");
     }
 
     private static void BuildAddressables()
@@ -807,7 +807,7 @@ public class IOSBuildPrep
             "LocalizedAssets", false, false, false, null,
             typeof(BundledAssetGroupSchema), typeof(ContentUpdateGroupSchema));
         var laSchema = localizedAssetsGroup.GetSchema<BundledAssetGroupSchema>();
-        laSchema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackTogether;
+        laSchema.BundleMode = BundledAssetGroupSchema.BundlePackingMode.PackSeparately;
         laSchema.BuildPath.SetVariableByName(settings, AddressableAssetSettings.kLocalBuildPath);
         laSchema.LoadPath.SetVariableByName(settings, AddressableAssetSettings.kLocalLoadPath);
         laSchema.UseAssetBundleCache = false;
@@ -942,12 +942,19 @@ public class IOSBuildPrep
             if (string.IsNullOrEmpty(pfPath) || pfPath.StartsWith("Packages/")) continue;
             prefabGuidSet.Add(pfGuid);
 
+            // Never map CG/Portrait SkeletonData refs onto UI webpage / computer-view prefabs!
+            bool isNonSceneUiPrefab = pfPath.Contains("/webpage_") || pfPath.Contains("/computer-view-");
+            if (isNonSceneUiPrefab) continue;
+
             var norm = NormalizeStem(Path.GetFileNameWithoutExtension(pfPath));
             if (!string.IsNullOrEmpty(norm))
             {
                 if (!prefabByNormName.TryGetValue(norm, out var plist))
                     prefabByNormName[norm] = plist = new List<string>();
-                plist.Add(pfPath);
+                if (pfPath.Contains("/Main/Prefab/CG/") || pfPath.Contains("/Main/Prefab/Portrait/"))
+                    plist.Insert(0, pfPath);
+                else
+                    plist.Add(pfPath);
             }
 
             if (pfPath.Contains("SkeletonGraphic") || pfPath.Contains("/CG/") || pfPath.Contains("/Portrait/") || pfPath.Contains("gallery-"))

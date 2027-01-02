@@ -162,11 +162,17 @@ namespace PeepingHG2.GameConfiguration
 			{
 				try
 				{
-					RuntimeManager.LoadBank("Voice_" + newLocale, loadSamples: true);
+					// On iOS (3GB RAM on iPhone 7 Plus), loadSamples: false avoids decoding the 89MB Voice_ja bank into RAM at boot.
+					RuntimeManager.LoadBank("Voice_" + newLocale, loadSamples: false);
+					UnityEngine.Debug.Log("[FMOD-IOS] GameLocaleConfig LoadBank Voice_" + newLocale + " (loadSamples=false) OK");
 				}
 				catch (BankLoadException ex)
 				{
 					PPLog.Warning("[GameLocaleConfig] Voice_" + newLocale + ".bank 載入失敗（fspro 尚未整合或 bank 沒 build）：" + ex.Message);
+				}
+				catch (Exception ex)
+				{
+					UnityEngine.Debug.LogError("[FMOD-IOS] GameLocaleConfig Voice_" + newLocale + " err: " + ex.Message);
 				}
 			}
 		}

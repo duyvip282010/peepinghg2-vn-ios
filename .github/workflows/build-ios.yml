@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       rebuild_aa:
-        description: 'Force rebuild Addressables bundles (aa-ios-v11)'
+        description: 'Force rebuild Addressables bundles (aa-ios-v13)'
         required: false
         type: boolean
         default: false
@@ -34,8 +34,8 @@ concurrency:
 env:
   UNITY_VERSION: 6000.2.7f2
   BUILD_NAME: PeepingHG2VN
-  AA_RELEASE_TAG: aa-ios-v11
-  IPA_RELEASE_TAG: fmod-ipa-v12
+  AA_RELEASE_TAG: aa-ios-v13
+  IPA_RELEASE_TAG: fmod-ipa-v13
 
 jobs:
   export-xcode:
@@ -124,13 +124,13 @@ jobs:
             exit 0
           fi
           if gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '.assets[].name' 2>/dev/null | grep -q '^aa-ios-v11\.tar\.part-'; then
+            --jq '.assets[].name' 2>/dev/null | grep -q '^aa-ios-v13\.tar\.part-'; then
             echo "Found $AA_RELEASE_TAG release parts — downloading into Library/com.unity.addressables/aa/iOS..."
             rm -rf Assets/StreamingAssets/aa Assets/StreamingAssets/aa.meta Library/com.unity.addressables/aa/iOS
             mkdir -p /tmp/aa_dl Library/com.unity.addressables/aa/iOS
             gh release download "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --pattern 'aa-ios-v11.tar.part-*' --dir /tmp/aa_dl
-            cat /tmp/aa_dl/aa-ios-v11.tar.part-* | tar -xf - -C Library/com.unity.addressables/aa/iOS
+              --pattern 'aa-ios-v13.tar.part-*' --dir /tmp/aa_dl
+            cat /tmp/aa_dl/aa-ios-v13.tar.part-* | tar -xf - -C Library/com.unity.addressables/aa/iOS
             rm -rf /tmp/aa_dl
             ls -la Library/com.unity.addressables/aa/iOS | head -n 20
             echo "need_build=false" >> "$GITHUB_OUTPUT"
@@ -168,15 +168,15 @@ jobs:
             || { echo "::error::Addressables catalog missing!"; ls -la Library/com.unity.addressables/aa/iOS; exit 1; }
           du -sh Library/com.unity.addressables/aa/iOS
           rm -rf /tmp/aa_up && mkdir -p /tmp/aa_up
-          tar -cf - -C Library/com.unity.addressables/aa/iOS . | split -b 900m - /tmp/aa_up/aa-ios-v11.tar.part-
+          tar -cf - -C Library/com.unity.addressables/aa/iOS . | split -b 900m - /tmp/aa_up/aa-ios-v13.tar.part-
           ls -lh /tmp/aa_up
           if ! gh release view "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$AA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "Clean iOS Addressables v11 (Fixed AssetTables + Spine CG/Portrait Prefabs + OpeningCinematic)" \
-              --notes "Freshly built iOS Addressables v11 with repaired AssetTable GUIDs, real GameObject Spine CG/Portrait prefabs, and OpeningCinematic ref." \
+              --title "Clean iOS Addressables v13 (Async LocalizationSettings + PackSeparately LocalizedAssets + Real CG/Portrait Prefabs)" \
+              --notes "Freshly built iOS Addressables v13: disables blocking Localization preload/sync init, splits LocalizedAssets PackSeparately, excludes webpage_/computer-view- from CG/Portrait matching, keeps all v11 AssetTable/OpeningCinematic fixes." \
               --prerelease
           fi
-          gh release upload "$AA_RELEASE_TAG" /tmp/aa_up/aa-ios-v11.tar.part-* \
+          gh release upload "$AA_RELEASE_TAG" /tmp/aa_up/aa-ios-v13.tar.part-* \
             --repo "$GITHUB_REPOSITORY" --clobber
           rm -rf /tmp/aa_up
           df -h /
@@ -307,7 +307,7 @@ jobs:
           if [ -z "$APP" ]; then echo "::error::no .app"; exit 1; fi
           rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision" Payload
           mkdir -p Payload && cp -R "$APP" Payload/
-          IPA="${BUILD_NAME}-v12.ipa"
+          IPA="${BUILD_NAME}-v13.ipa"
           python3 - "$IPA" <<'PY'
           import os, sys, zipfile
           out_ipa = sys.argv[1]
@@ -340,7 +340,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA="${BUILD_NAME}-v12.ipa"
+          IPA="${BUILD_NAME}-v13.ipa"
           SZ=$(stat -f%z "$IPA")
           if [ "$SZ" -ge 2147483648 ]; then
             echo "::error::IPA exceeds 2 GiB GitHub Release limit ($SZ bytes)"
@@ -348,8 +348,8 @@ jobs:
           fi
           if ! gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "PeepingHG2 VN iOS v12 (Fix Launch Black Screen + Fix Wiped FMOD MasterBanks/Banks + Keep All v11 Fixes)" \
-              --notes "v12 fixes: safe lazy-panel IOSBootstrap (main-thread logger, boot breadcrumbs, MOD-first try/catch, on-demand Audio Diag), capped AVAudioSession retry deadlock, reverted forced CoreAudio override, restored wiped FMOD MasterBanks/Banks (fixes silent BGM/SFX/Voice!), keeping ALL v11 AssetTable/CG/Portrait/OpeningCinematic fixes."
+              --title "PeepingHG2 VN iOS v13 (Black-Screen-Proof Boot HUD + Async Localization + Clean CG/Portrait Prefabs + Fixed FMOD Banks)" \
+              --notes "v13 fixes: defers VContainer/Localization/Addressables boot until after Frame 1 with live auto-hiding [BOOT v13] step HUD (guarantees Logo + MOD/II/KT always render!), disables synchronous LocalizationSettings preload deadlock, rebuilds aa-ios-v13 with PackSeparately LocalizedAssets and clean CG/Portrait matching (skips webpage_/computer-view-), and keeps all v12 FMOD MasterBanks/Banks fixes."
           fi
           gh release upload "$IPA_RELEASE_TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
           gh release view "$IPA_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,assets
