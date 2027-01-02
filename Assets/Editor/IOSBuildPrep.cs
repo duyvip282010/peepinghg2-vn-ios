@@ -418,7 +418,14 @@ public class IOSBuildPrep
         var platformIds = new List<string>();
         if (fmod.Platforms != null)
             foreach (var p in fmod.Platforms)
-                if (p != null) platformIds.Add($"{p.GetType().Name}({p.name},id={p.Identifier},active={p.Active})");
+            {
+                if (p == null) continue;
+                var id = typeof(FMODUnity.Platform).GetProperty("Identifier", BF)?.GetValue(p)
+                      ?? typeof(FMODUnity.Platform).GetField("identifier", BF)?.GetValue(p);
+                var act = typeof(FMODUnity.Platform).GetProperty("Active", BF)?.GetValue(p)
+                       ?? typeof(FMODUnity.Platform).GetField("active", BF)?.GetValue(p);
+                platformIds.Add($"{p.GetType().Name}({p.name},id={id},active={act})");
+            }
         Debug.Log($"[IOSBuildPrep][FMOD] OK: ImportType={fmod.ImportType} BankLoadType={fmod.BankLoadType} " +
                   $"AutomaticEventLoading={fmod.AutomaticEventLoading} TargetBankFolder='{fmod.TargetBankFolder}' " +
                   $"MasterBanks=[{string.Join(",", fmod.MasterBanks ?? new List<string>())}] " +
