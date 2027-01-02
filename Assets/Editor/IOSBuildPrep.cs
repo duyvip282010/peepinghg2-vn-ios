@@ -415,6 +415,7 @@ public class IOSBuildPrep
             Debug.LogError("[IOSBuildPrep][FMOD] FMODStudioSettings failed to load! Check FMODUnity GUID remap.");
             return;
         }
+        const BindingFlags BF = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var platformIds = new List<string>();
         if (fmod.Platforms != null)
             foreach (var p in fmod.Platforms)
